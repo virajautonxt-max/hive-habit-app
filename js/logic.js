@@ -33,23 +33,62 @@ export const DEFAULT_SETTINGS = {
   pin: null,
 };
 
+// A much larger keyword → emoji map for the no-AI icon picker (§8.6 / bug 10):
+// synonyms, plurals, common treats, hobbies, sports, chores, foods, drinks and
+// Hindi/Hinglish words. Exact word matches (and simple stems) win, then the
+// longest substring match. The fallback stays the first letter in a hexagon.
 export const EMOJI_KEYWORDS = {
-  walk: '🚶', walking: '🚶', stroll: '🚶', run: '🏃', running: '🏃', jog: '🏃',
-  water: '💧', drink: '💧', hydrate: '💧', glass: '💧',
-  medicine: '💊', meds: '💊', pill: '💊', medication: '💊',
-  quiet: '🧘', meditate: '🧘', meditation: '🧘', prayer: '🧘', pray: '🧘', breathe: '🧘',
-  knit: '🧶', knitting: '🧶', crochet: '🧶', craft: '🧶',
-  read: '📖', reading: '📖', book: '📖', novel: '📖',
-  call: '📞', phone: '📞', friend: '📞', ring: '📞',
-  tidy: '🧹', clean: '🧹', cleaning: '🧹', chores: '🧹', laundry: '🧺', dishes: '🍽️',
-  sleep: '😴', bed: '😴', nap: '😴',
-  snack: '🍪', food: '🍪', eat: '🍪', sugar: '🍪', chocolate: '🍫',
-  coffee: '☕', tea: '🍵', takeaway: '🥡', soap: '🧴',
-  stretch: '🤸', yoga: '🧘', exercise: '🏋️', gym: '🏋️',
-  scroll: '📱', phoneuse: '📱', social: '📱', video: '📺', tv: '📺',
-  work: '💼', task: '📌', email: '✉️', journal: '📓', write: '📓',
-  breakfast: '🍳', lunch: '🥗', dinner: '🍲', cook: '🍳',
-  key: '🔑', keys: '🔑', bag: '🎒', umbrella: '☂️', bottle: '🚰',
+  // movement & exercise
+  walk: '🚶', walking: '🚶', stroll: '🚶', hike: '🥾', hiking: '🥾',
+  run: '🏃', running: '🏃', jog: '🏃', jogging: '🏃',
+  cycle: '🚴', cycling: '🚴', bike: '🚴', biking: '🚴',
+  swim: '🏊', swimming: '🏊',
+  yoga: '🧘', stretch: '🤸', stretching: '🤸',
+  gym: '🏋️', workout: '🏋️', exercise: '🏋️', fitness: '🏋️', weights: '🏋️', lifting: '🏋️',
+  dance: '💃', dancing: '💃',
+  sport: '⚽', sports: '⚽', cricket: '🏏', football: '⚽', soccer: '⚽',
+  basketball: '🏀', tennis: '🎾', badminton: '🏸', skipping: '🪢', climbing: '🧗',
+  khel: '⚽', khelna: '⚽',
+  // mindfulness & learning
+  quiet: '🧘', meditate: '🧘', meditation: '🧘', prayer: '🧘', pray: '🧘', breathe: '🧘', breathing: '🧘', breath: '🧘',
+  puja: '🙏', pooja: '🙏', temple: '🛕',
+  journal: '📓', journaling: '📓', diary: '📓', write: '📓', writing: '📓', likhna: '📓',
+  read: '📖', reading: '📖', book: '📖', novel: '📖', kitaab: '📖',
+  study: '📚', studying: '📚', learn: '📚', learning: '📚',
+  music: '🎵', listen: '🎧', guitar: '🎸', piano: '🎹', sing: '🎤', singing: '🎤', gaana: '🎵',
+  // self care & home
+  shower: '🚿', bath: '🛁', wash: '🧼', brush: '🪥', teeth: '🪥', skincare: '🧴', skin: '🧴',
+  hair: '💇', nails: '💅', manicure: '💅',
+  tidy: '🧹', clean: '🧹', cleaning: '🧹', chores: '🧹', safai: '🧹', jhadu: '🧹', pocha: '🧹',
+  laundry: '🧺', 'wash clothes': '🧺', dishes: '🍽️', 'make bed': '🛏',
+  garden: '🪴', gardening: '🪴', plants: '🪴', 'water plants': '🪴',
+  cook: '🍳', cooking: '🍳', meal: '🍳', 'meal prep': '🍳', khana: '🍛',
+  food: '🍛', eat: '🍛', eating: '🍛', breakfast: '🍳', nashta: '🍳', nasta: '🍳',
+  lunch: '🥗', dinner: '🍲', roti: '🫓', daal: '🍲', sabzi: '🥗', fruit: '🍎', phal: '🍎', milk: '🥛', doodh: '🥛',
+  // water & health
+  water: '💧', paani: '💧', drink: '💧', hydrate: '💧', glass: '💧', glasses: '💧',
+  medicine: '💊', meds: '💊', pill: '💊', medication: '💊', dawa: '💊', dawai: '💊', goli: '💊', vitamins: '💊',
+  // treats & snacks
+  snack: '🍪', chocolate: '🍫', sugar: '🍬', sweets: '🍬', mithai: '🍬', cake: '🎂', 'ice cream': '🍦', icecream: '🍦',
+  coffee: '☕', tea: '🍵', chai: '🍵', takeaway: '🥡', pizza: '🍕', burger: '🍔', chips: '🍟',
+  soap: '🧴', massage: '💆', spa: '🧖', movie: '🎬', film: '🎬', game: '🎮', clothes: '👕', shoes: '👟', handbag: '👜', jewellery: '💍',
+  // social
+  call: '📞', phone: '📞', friend: '📞', ring: '📞', family: '👨‍👩‍👧', meet: '🤝', meeting: '🤝',
+  message: '💬', text: '💬', chat: '💬', visit: '🏠',
+  // hobbies & leisure
+  knit: '🧶', knitting: '🧶', crochet: '🧶', craft: '🧶', crafts: '🧶', sew: '🪡', sewing: '🪡',
+  paint: '🎨', painting: '🎨', draw: '🎨', drawing: '🎨', art: '🎨', sketch: '🎨',
+  code: '💻', coding: '💻', gaming: '🎮', 'video game': '🎮', tv: '📺', netflix: '📺', video: '📺',
+  photo: '📷', photography: '📷', camera: '📷', shopping: '🛍', market: '🛍', travel: '✈️', trip: '✈️', holiday: '🏖', picnic: '🧺',
+  // going out
+  key: '🔑', keys: '🔑', wallet: '👛', purse: '👛', bag: '🎒', backpack: '🎒', umbrella: '☂️', chatri: '☂️',
+  bottle: '🚰', 'lunch box': '🍱', tiffin: '🍱', charger: '🔌', sunglasses: '🕶', passport: '🛂',
+  // work & admin
+  work: '💼', office: '💼', job: '💼', email: '✉️', mail: '✉️', task: '📌', todo: '📌', deadline: '⏰',
+  appointment: '📅', doctor: '🩺', medical: '🏥', event: '🎉', errand: '🛒',
+  // sleep & rest
+  sleep: '😴', bed: '😴', nap: '😴', rest: '😴', sona: '😴', neend: '😴',
+  scroll: '📱', phoneuse: '📱', social: '📱',
 };
 
 // ---------------------------------------------------------------- date/time
@@ -591,15 +630,180 @@ export function matchLog(text, habits, badHabits) {
 }
 
 // Suggest an emoji from a keyword; fallback is the first letter in a hexagon.
+// Order: exact word → stemmed word (plurals/-ing/-ed) → longest substring.
 export function suggestIcon(name) {
-  const words = String(name).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const raw = String(name == null ? '' : name);
+  const lower = raw.toLowerCase();
+  const letter = (raw[0] || '•').toUpperCase();
+  const make = (value) => ({ kind: 'emoji', value, fallback_letter: letter });
+  const stem = (w) => w.replace(/(?:ing|ed|es|s)$/, '');
+  const words = lower.split(/[^a-z0-9]+/).filter(Boolean);
   for (const w of words) {
-    if (EMOJI_KEYWORDS[w]) return { kind: 'emoji', value: EMOJI_KEYWORDS[w], fallback_letter: (name[0] || '').toUpperCase() };
+    for (const c of [w, stem(w)]) {
+      if (c && c.length >= 2 && EMOJI_KEYWORDS[c]) return make(EMOJI_KEYWORDS[c]);
+    }
   }
-  for (const key of Object.keys(EMOJI_KEYWORDS)) {
-    if (String(name).toLowerCase().includes(key)) return { kind: 'emoji', value: EMOJI_KEYWORDS[key], fallback_letter: (name[0] || '').toUpperCase() };
+  // Longest first so "basketball" beats "ball", "meditation" beats "meditate".
+  const keys = Object.keys(EMOJI_KEYWORDS).sort((a, b) => b.length - a.length);
+  for (const key of keys) {
+    if (key.length >= 4 && lower.includes(key)) return make(EMOJI_KEYWORDS[key]);
   }
-  return { kind: 'emoji', value: '', fallback_letter: (name[0] || '•').toUpperCase() };
+  return { kind: 'emoji', value: '', fallback_letter: letter };
+}
+
+// ---------------------------------------------------------------- §8.6 setup text parser
+// No-AI setup still has to honour what the user typed: times ("wake around 9",
+// "bed by 10:30"), work hours and a day off tomorrow must fill the draft instead
+// of falling back to demo/default values.
+
+const SETUP_HABIT_HINTS = [
+  { keys: ['walk', 'walking', 'stroll', 'run', 'jog'], name: 'Walk', icon: '🚶', dir: 0, unit: 'minutes', def: 20, per: 0.1 },
+  { keys: ['water', 'drink', 'hydrate', 'glass'], name: 'Water', icon: '💧', dir: 0, unit: 'glasses', def: 1, flat: 1, cap: 8 },
+  { keys: ['medicine', 'meds', 'pill', 'medication'], name: 'Medicine', icon: '💊', dir: 0, def: 1, flat: 1, cap: 1 },
+  { keys: ['quiet', 'meditat', 'pray', 'breathe'], name: 'Quiet time', icon: '🧘', dir: 1, unit: 'minutes', def: 10, per: 0.1 },
+  { keys: ['read', 'reading', 'book', 'novel'], name: 'Read', icon: '📖', dir: 1, def: 1, flat: 1 },
+  { keys: ['tidy', 'clean', 'chore', 'laundry', 'dish'], name: 'Tidy', icon: '🧹', dir: 3, def: 1, flat: 1 },
+  { keys: ['knit', 'knitting', 'craft', 'crochet'], name: 'Knit', icon: '🧶', dir: 3, unit: 'minutes', def: 30, flat: 1 },
+  { keys: ['call a friend'], name: 'Call a friend', icon: '📞', dir: 2, def: 1, flat: 1 },
+];
+
+// "9" -> 09:00, "10:30" -> 22:30 (eveningDefault), "7am"/"11pm" honoured.
+export function parseClockMention(s, eveningDefault = false) {
+  if (s == null) return null;
+  const m = String(s).trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const mm = m[2] ? parseInt(m[2], 10) : 0;
+  if (h > 23 || mm > 59) return null;
+  const ap = m[3];
+  if (ap === 'pm') { if (h < 12) h += 12; }
+  else if (ap === 'am') { if (h === 12) h = 0; }
+  else if (eveningDefault && h < 12) { h += 12; }
+  return h * 60 + mm;
+}
+
+function timeAfterKeyword(text, keyword, eveningDefault) {
+  const lower = String(text || '').toLowerCase();
+  const idx = lower.indexOf(keyword);
+  if (idx === -1) return null;
+  const window = lower.slice(idx, idx + 48);
+  const m = window.match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/);
+  if (!m) return null;
+  const minutes = parseClockMention(m[1], eveningDefault);
+  return minutes == null ? null : minutes;
+}
+
+function workTimes(text) {
+  const lower = String(text || '').toLowerCase();
+  const idx = lower.indexOf('work');
+  if (idx === -1) return null;
+  const window = lower.slice(idx, idx + 64);
+  const m = window.match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*(?:to|until|till|[-–])\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/);
+  if (!m) return null;
+  const start = parseClockMention(m[1], false);
+  const end = parseClockMention(m[2], true);
+  if (start == null || end == null) return null;
+  return { start, end };
+}
+
+export function mentionsDayOff(text) {
+  return /(day\s*off|off\s*day|day-off|holiday)/i.test(String(text || ''));
+}
+
+export function parseSetupText(text) {
+  const wake = timeAfterKeyword(text, 'wake', false);
+  const bed = timeAfterKeyword(text, 'bed', true);
+  const leave = timeAfterKeyword(text, 'leave', false);
+  const work = workTimes(text);
+  return {
+    wake: wake != null ? formatTime(wake) : null,
+    bed: bed != null ? formatTime(bed) : null,
+    leave: leave != null ? formatTime(leave) : null,
+    workStart: work ? formatTime(work.start) : null,
+    workEnd: work ? formatTime(work.end) : null,
+    dayOffTomorrow: mentionsDayOff(text),
+  };
+}
+
+// Build a reviewable draft from the user's own words, never from demo defaults.
+export function draftSetupLocal(text) {
+  const p = parseSetupText(text);
+  const t = String(text || '').toLowerCase();
+  const ic = (v, name) => ({ kind: 'emoji', value: v, fallback_letter: (name || '•')[0].toUpperCase() });
+  const directions = [
+    { name: 'Health', icon: ic('💚', 'Health'), weekly_target_honey: 15 },
+    { name: 'Mind', icon: ic('🧠', 'Mind'), weekly_target_honey: 15 },
+    { name: 'People', icon: ic('💛', 'People'), weekly_target_honey: 15 },
+    { name: 'Home', icon: ic('🏡', 'Home'), weekly_target_honey: 15 },
+  ];
+  const anchors = [];
+  if (p.wake) anchors.push({ kind: 'wake', time: p.wake, label: 'Wake' });
+  if (p.leave) anchors.push({ kind: 'leave', time: p.leave, label: 'Leave' });
+  if (p.bed) anchors.push({ kind: 'bed', time: p.bed, label: 'Bed' });
+  const workWindow = (p.workStart && p.workEnd) ? { start: p.workStart, end: p.workEnd } : null;
+  const habits = SETUP_HABIT_HINTS
+    .filter((h) => h.keys.some((k) => t.includes(k)))
+    .map((h) => ({
+      name: h.name,
+      icon: ic(h.icon, h.name),
+      direction_index: h.dir,
+      unit: h.unit || null,
+      default_amount: h.def != null ? h.def : 1,
+      honey_per_unit: h.per != null ? h.per : null,
+      honey_flat: h.flat != null ? h.flat : (h.per == null ? 1 : null),
+      daily_cap: h.cap || null,
+      weekdays: [],
+      preferred_time: null,
+      slot: h.unit === 'minutes' ? 'morning' : 'any',
+    }));
+  const nextThings = habits.slice(0, 3).map((h) => ({ title: h.name, icon: h.icon, time: null, slot: h.slot }));
+  return {
+    directions,
+    anchors,
+    workWindow,
+    habits,
+    badHabits: [],
+    goingOut: [],
+    rewards: [],
+    todos: [],
+    nextThings,
+    dayOffTomorrow: p.dayOffTomorrow,
+  };
+}
+
+// ---------------------------------------------------------------- blocked time (F1)
+// A "block" reserves a future date (or a time range on it). Whole-day blocks
+// can also set a day type (Day off / Away). Blocks suppress plan items and
+// pings inside the window and are shown on the History calendar.
+
+export function blocksForDate(state, dateStr) {
+  return (state.blocks || []).filter((b) => b.date === dateStr);
+}
+
+export function wholeDayBlock(state, dateStr) {
+  return (state.blocks || []).find((b) => b.date === dateStr && (b.from == null || b.to == null)) || null;
+}
+
+// Return the block covering `minutes` (minutes since midnight) on `dateStr`,
+// or null. A whole-day block covers everything.
+export function blockedWindowFor(state, dateStr, minutes) {
+  for (const b of blocksForDate(state, dateStr)) {
+    if (b.from == null || b.to == null) return b;
+    const from = parseTime(b.from);
+    const to = parseTime(b.to);
+    if (minutes >= from && minutes < to) return b;
+  }
+  return null;
+}
+
+// Remove plan items that fall inside a blocked window on that date.
+export function applyBlocksToItems(items, state, dateStr) {
+  const whole = wholeDayBlock(state, dateStr);
+  return (items || []).filter((it) => {
+    if (whole) return false;
+    if (it.time == null) return true; // untimed items stay unless the whole day is blocked
+    return !blockedWindowFor(state, dateStr, parseTime(it.time));
+  });
 }
 
 // ---------------------------------------------------------------- validation (§8.1)

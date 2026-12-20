@@ -1,36 +1,24 @@
 // js/ui/setup.js — Setup step 1 (ideal day) and step 2 (accept/edit the draft).
 
 import { esc, iconHTML, reducedMotion } from '../util.js';
-import { suggestIcon, DIRECTION_COLOURS, hiveDateStr, addDaysStr } from '../logic.js';
+import { suggestIcon, DIRECTION_COLOURS, hiveDateStr, addDaysStr, draftSetupLocal } from '../logic.js';
 import { newId } from '../store.js';
 import * as ai from '../ai.js';
 import { honeyPillHTML } from './components.js';
+import { prompt as promptSheet } from './sheet.js';
 
 let drafting = false;
 
-function saybox(ctx) {
+function saybox(ctx, typed) {
   // Full-width like the mockup, with the example text shown as a wrapping
   // editable field (contenteditable so it can break onto two lines).
+  const has = typed && typed.trim();
+  const text = has ? typed.trim() : '“walk in the morning, water, medicine on time, bed by 10:30…”';
+  const color = has ? 'var(--ink)' : 'var(--mut)';
   return `<div class="saybox" style="width:100%;margin-top:6px;text-align:left">
-    <button class="mic" data-mic="setup" aria-label="Speak">🎤</button>
-    <div class="field" id="setup-input" role="textbox" contenteditable="true" style="color:var(--mut)" aria-label="Tell me about your ideal day">“walk in the morning, water, medicine on time, bed by 10:30…”</div>
+    <button class="mic" data-mic="setup-input" aria-label="Speak">🎤</button>
+    <div class="field" id="setup-input" role="textbox" contenteditable="true" style="color:${color}" aria-label="Tell me about your ideal day">${esc(text)}</div>
   </div>`;
-}
-
-function startVoice(ctx) {
-  const input = document.getElementById('setup-input');
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    input.focus();
-    return;
-  }
-  const rec = new SR();
-  rec.lang = (ctx.state.settings && ctx.state.settings.speech_language) || 'en-US';
-  rec.onresult = (e) => {
-    const text = e.results[0][0].transcript;
-    if (input) input.textContent = text;
-  };
-  try { rec.start(); } catch (e) { input.focus(); }
 }
 
 const HINT_EMOJI = {
@@ -92,7 +80,11 @@ function demoDraft() {
 
 export function render(ctx, root, step) {
   const S = ctx.S;
-  const noAI = ctx.state.settings && ctx.state.settings.ai_host === 'none';
+  const settings = ctx.state.settings || {};
+  const hostNone = settings.ai_host === 'none';
+  const reachable = ai.aiReachable(); // null until the probe resolves
+  const noAI = hostNone || reachable === false;
+
   if (step === 'draft') {
     if (!ctx.state.setup.draft && ctx.state.seededDemo) ctx.state.setup.draft = demoDraft();
     if (ctx.state.setup.draft) {
@@ -100,42 +92,66 @@ export function render(ctx, root, step) {
       return;
     }
   }
+
+  // Preserve what the user has already typed across re-renders.
+  const prev = root.querySelector && root.querySelector('#setup-input');
+  const typed = (prev ? (prev.textContent || '').trim() : '') || (ctx.state.setup._typed || '');
+  ctx.state.setup._typed = typed;
+
+  // Probe once on load so a phone without local AI flips to "Set up step by
+  // step →" as soon as the (fast) refusal comes back, without wiping typed text.
+  if (!hostNone && reachable === null) {
+    ai.probeAi(settings).then((r) => {
+      const btn = root.querySelector('[data-primary]');
+      if (!btn) return;
+      if (!r) {
+        btn.textContent = S.setStepByStep;
+        const foot = root.querySelector('[data-setup-footer]');
+        if (foot) foot.textContent = S.noAiFooter;
+      }
+    });
+  }
+
+  const footer = hostNone ? S.noAiFooter : (settings.ai_host === 'pc' ? S.aiOnComputerFooter : S.aiOnPhoneFooter);
   const body = `
     <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px">
       <img class="beeimg" src="art/bee-hello.svg" style="width:104px;height:104px;margin-top:8px" alt="">
       <div class="h1">${esc(S.idealDayQuestion)}</div>
       <div class="sub">${esc(S.idealDaySub)}</div>
-      ${saybox(ctx)}
+      ${saybox(ctx, typed)}
       <div class="foot" style="align-self:flex-start">${esc(S.speaking)} <b>${esc(S.english)} ▾</b></div>
       <div class="chips" style="justify-content:center;margin-top:4px">${S.hintChips.map((h) => `<button class="chip" data-hint="${esc(h)}">${HINT_EMOJI[h] ? HINT_EMOJI[h] + ' ' : ''}${esc(h)}</button>`).join('')}</div>
       <button class="foot" style="text-decoration:underline;color:var(--honey-d)" data-more>${esc(S.moreIdeas)}</button>
       <button class="btn big" style="width:100%;margin-top:8px" data-primary>${esc(noAI ? S.setStepByStep : S.draftMyDay)}</button>
     </div>`;
-  root.innerHTML = `<div class="screen"><div class="top"><div class="tl"><div class="date">${esc(S.setupStep1of2)}</div><div class="title">${esc(S.yourHive)}</div></div><div class="tr"><button class="gear" data-act="settings" aria-label="${esc(S.gearLabel)}">⚙</button></div></div><div class="body nonav">${body}</div><div class="stepper">${esc(noAI ? S.noAiFooter : S.aiOnPhoneFooter)}</div></div>`;
+  root.innerHTML = `<div class="screen"><div class="top"><div class="tl"><div class="date">${esc(S.setupStep1of2)}</div><div class="title">${esc(S.yourHive)}</div></div><div class="tr"><button class="gear" data-act="settings" aria-label="${esc(S.gearLabel)}">⚙</button></div></div><div class="body nonav hasfooter">${body}</div><div class="stepper" data-setup-footer>${esc(footer)}</div></div>`;
 
+  const setupInput = root.querySelector('#setup-input');
+  if (setupInput) setupInput.addEventListener('input', () => { ctx.state.setup._typed = setupInput.textContent; });
   root.querySelectorAll('[data-hint]').forEach((b) => b.addEventListener('click', () => {
     const inp = root.querySelector('#setup-input');
     inp.textContent = b.getAttribute('data-hint');
+    ctx.state.setup._typed = inp.textContent;
   }));
   root.querySelector('[data-more]').addEventListener('click', () => {
     const inp = root.querySelector('#setup-input');
     inp.textContent = (inp.textContent.trim() ? inp.textContent.trim() + ' · ' : '') + 'meditate, read, call a friend, tidy';
     inp.focus();
   });
-  root.querySelector('[data-mic]').addEventListener('click', () => startVoice(ctx));
   root.querySelector('[data-primary]').addEventListener('click', async () => {
-    const text = (root.querySelector('#setup-input').textContent || '').trim() || 'a calm, healthy day';
-    if (noAI) {
-      ctx.state.setup.mode = 'guided';
-      ctx.state.setup.step = 'guided';
-      ctx.refresh();
+    const inp = root.querySelector('#setup-input');
+    const text = (inp.textContent || '').trim();
+    ctx.state.setup._typed = text;
+    const noAIAtClick = hostNone || ai.aiReachable() === false;
+    if (noAIAtClick) {
+      goLocalSetup(ctx, text);
       return;
     }
     if (drafting) return;
     drafting = true;
     const btn = root.querySelector('[data-primary]');
     btn.textContent = 'Drafting…';
-    const res = await ai.draftSetup({ ideal_day_text: text, language: 'English' }, ctx.state.settings);
+    const res = await ai.draftSetup({ ideal_day_text: text || 'a calm, healthy day', language: 'English' }, settings);
     drafting = false;
     if (res.source === 'ai' && res.draft) {
       ctx.state.setup.draft = res.draft;
@@ -144,12 +160,26 @@ export function render(ctx, root, step) {
       ctx.save();
       ctx.refresh();
     } else {
-      ctx.state.setup.mode = 'guided';
-      ctx.state.setup.ideal_text = text;
-      ctx.save();
-      ctx.refresh();
+      goLocalSetup(ctx, text);
     }
   });
+}
+
+function goLocalSetup(ctx, text) {
+  const t = (text || '').trim();
+  if (t) {
+    ctx.state.setup.draft = draftSetupLocal(t);
+    ctx.state.setup.ideal_text = t;
+    ctx.state.setup.step = 'draft';
+    ctx.state.setup.mode = 'ideal';
+    ctx.save();
+    ctx.refresh();
+    return;
+  }
+  ctx.state.setup.mode = 'guided';
+  ctx.state.setup.step = 'guided';
+  ctx.save();
+  ctx.refresh();
 }
 
 // ---- step 2: the draft ----
@@ -223,6 +253,11 @@ export function applyDraft(c, draft) {
     };
   });
   c.state.plans = tomorrow;
+  if (draft.dayOffTomorrow) {
+    const existing = (c.state.dayStates || []).find((ds) => ds.date === tomorrowStr);
+    if (existing) { existing.type = 'day_off'; existing.source = 'planned'; existing.updated_at = ts; }
+    else c.state.dayStates.push({ id: newId('ds'), date: tomorrowStr, type: 'day_off', source: 'planned', trigger_text: c.state.setup.ideal_text || null, created_at: ts, updated_at: ts });
+  }
   c.state.setup.complete = true;
   c.state.setup.step = 'ideal';
 }
@@ -250,11 +285,12 @@ function renderDraft(ctx, root) {
     groupHTML(ctx, 'todos', S.todos, d.todos.map((x) => ({ icon: x.icon, name: x.title.toLowerCase() })), { open: open.todos, summary: d.todos.map((x) => `${x.icon.value} ${x.title.toLowerCase()}`).join(' · ') || 'none' }),
   ];
   const next = (d.nextThings || []).slice(0, 3).map((n) => `${n.icon.value} ${n.title.toLowerCase()}${n.time ? ' ' + n.time : ''}`).join(' · ');
+  const nextLine = next ? `<div class="sub" style="color:var(--ink)">${esc(S.tomorrowStarts)} ${esc(next)}.</div>` : '';
   root.innerHTML = `<div class="screen"><div class="top"><div class="tl"><div class="date">${esc(S.setupStep2of2)}</div><div class="title">${esc(S.heardTitle)}</div></div><div class="tr">${honeyPillHTML(0)}</div></div>
     <div class="body nonav">
       <div class="sub">${esc(S.heardSub)}</div>
       ${groups.join('')}
-      <div class="sub" style="color:var(--ink)">${esc(S.tomorrowStarts)} ${esc(next)}.</div>
+      ${nextLine}
       <button class="btn big" data-accept>${esc(S.looksGood)}</button>
       <button class="foot" style="text-align:center;text-decoration:underline" data-change-later>${esc(S.changeLater)}</button>
     </div></div>`;
@@ -266,9 +302,9 @@ function renderDraft(ctx, root) {
     ctx.save();
     renderDraft(ctx, root);
   }));
-  root.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+  root.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', async () => {
     const key = b.getAttribute('data-add');
-    const name = window.prompt(ctx.S.name);
+    const name = await promptSheet({ title: ctx.S.myOwn, label: ctx.S.name, okLabel: ctx.S.addLabel });
     if (!name) return;
     if (key === 'directions') d.directions.push({ name, icon: suggestIcon(name), weekly_target_honey: 15 });
     else if (key === 'habits') d.habits.push({ name, icon: suggestIcon(name), direction: 0, unit: null, default_amount: 1, honey_flat: 1, daily_cap: null, weekdays: [], preferred_time: null, slot: 'any' });
@@ -283,5 +319,76 @@ function renderDraft(ctx, root) {
     applyDraft(ctx, d);
     ctx.save();
     ctx.refresh();
+  });
+  root.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
+    const [key, idxStr] = b.getAttribute('data-item').split(':');
+    const i = parseInt(idxStr, 10);
+    editDraftItem(ctx, root, key, i, d);
+  }));
+}
+
+async function editDraftItem(ctx, root, key, i, d) {
+  const S = ctx.S;
+  if (key === 'times') {
+    const anchors = d.anchors || [];
+    if (i < anchors.length) {
+      const a = anchors[i];
+      const label = a.kind === 'wake' ? 'Wake' : a.kind === 'bed' ? 'Bed' : a.kind === 'leave' ? 'Leave' : 'Time';
+      timeSheet(ctx, root, label, a.time, (v) => { a.time = v; ctx.save(); renderDraft(ctx, root); });
+    } else if (d.workWindow) {
+      workSheet(ctx, root, d.workWindow, (s, e) => { d.workWindow.start = s; d.workWindow.end = e; ctx.save(); renderDraft(ctx, root); });
+    }
+    return;
+  }
+  const list = {
+    directions: d.directions, habits: d.habits, bad: d.badHabits, goingout: d.goingOut,
+    treats: d.rewards, todos: d.todos,
+  }[key];
+  const item = list && list[i];
+  if (!item) return;
+  const current = key === 'todos' ? item.title : item.name;
+  const next = await promptSheet({ title: S.name, value: current, okLabel: S.saveChanges || 'Save' });
+  if (next == null || !next.trim()) return;
+  if (key === 'todos') item.title = next.trim();
+  else { item.name = next.trim(); item.icon = suggestIcon(item.name); }
+  ctx.save();
+  renderDraft(ctx, root);
+}
+
+function timeSheet(ctx, root, label, initial, onSave) {
+  const host = document.createElement('div');
+  host.innerHTML = `<div class="scrim"></div><div class="sheet">
+    <div class="sheeth"><span class="sh-title">${esc(label)}</span><button class="close" data-close>✕</button></div>
+    <input type="time" id="ts-time" value="${esc(initial || '08:00')}" style="font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%">
+    <button class="btn big" style="margin-top:10px" data-save>${esc(ctx.S.saveChanges || 'Save')}</button>
+  </div>`;
+  (root.querySelector('.screen') || root).appendChild(host);
+  const close = () => host.remove();
+  host.querySelector('[data-close]').addEventListener('click', close);
+  host.querySelector('.scrim').addEventListener('click', close);
+  host.querySelector('[data-save]').addEventListener('click', () => {
+    const v = host.querySelector('#ts-time').value;
+    if (v) onSave(v);
+    close();
+  });
+}
+
+function workSheet(ctx, root, ww, onSave) {
+  const host = document.createElement('div');
+  host.innerHTML = `<div class="scrim"></div><div class="sheet">
+    <div class="sheeth"><span class="sh-title">${esc('Work hours')}</span><button class="close" data-close>✕</button></div>
+    <div class="fieldrow"><label>${esc('Start')}</label><input type="time" id="ww-start" value="${esc(ww.start || '09:00')}"></div>
+    <div class="fieldrow"><label>${esc('End')}</label><input type="time" id="ww-end" value="${esc(ww.end || '17:00')}"></div>
+    <button class="btn big" style="margin-top:10px" data-save>${esc(ctx.S.saveChanges || 'Save')}</button>
+  </div>`;
+  (root.querySelector('.screen') || root).appendChild(host);
+  const close = () => host.remove();
+  host.querySelector('[data-close]').addEventListener('click', close);
+  host.querySelector('.scrim').addEventListener('click', close);
+  host.querySelector('[data-save]').addEventListener('click', () => {
+    const s = host.querySelector('#ww-start').value;
+    const e = host.querySelector('#ww-end').value;
+    if (s && e) onSave(s, e);
+    close();
   });
 }

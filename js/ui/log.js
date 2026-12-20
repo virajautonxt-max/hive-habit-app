@@ -7,6 +7,7 @@ import {
 } from '../logic.js';
 import { tabPage, sayBoxHTML, honeyPillHTML, beeHTML, demoChipsHTML } from './components.js';
 import * as ai from '../ai.js';
+import { confirm as confirmSheet } from './sheet.js';
 
 let pending = { ids: [], until: 0, summary: '', followups: [] };
 
@@ -126,11 +127,12 @@ function bind(ctx, root, D) {
   add?.addEventListener('click', submit);
   box?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
 
-  root.querySelectorAll('[data-mood]').forEach((b) => b.addEventListener('click', () => {
+  root.querySelectorAll('[data-mood]').forEach((b) => b.addEventListener('click', async () => {
     const mood = b.getAttribute('data-mood');
     ctx.act.logMood(mood);
-    if (mood === 'low' && window.confirm(S.moodLowRough)) {
-      ctx.act.forceDayType(D, 'rough', { source: 'manual', trigger_text: 'I feel low' });
+    if (mood === 'low') {
+      const makeRough = await confirmSheet({ title: S.roughDay, message: S.moodLowRough, okLabel: S.yes, cancelLabel: S.no });
+      if (makeRough) ctx.act.forceDayType(D, 'rough', { source: 'manual', trigger_text: 'I feel low' });
     }
   }));
   root.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {

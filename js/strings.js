@@ -23,6 +23,7 @@ export const STR = {
   draftMyDay: 'Draft my day →',
   setStepByStep: 'Set up step by step →',
   aiOnPhoneFooter: 'AI on this phone · or AI on your computer',
+  aiOnComputerFooter: 'AI on your computer',
   noAiFooter: 'No AI — just 7 short questions. You can change everything later.',
 
   // setup step 2
@@ -142,6 +143,8 @@ export const STR = {
   windDownFired: (t) => `a wind-down alarm fired at ${t}`,
   yesLog: (t) => `✓ Yes, log ${t}`,
   changeTime: 'change time',
+  late: '(late)',
+  lateHint: 'Times before 04:00 log for the still-open day and show as late.',
   tomorrow: 'TOMORROW',
 
   // log
@@ -222,6 +225,11 @@ export const STR = {
   hiveSub: 'Four combs, four directions. They glow by where your week landed — they never wilt.',
   todayPoints: (d) => `Today points toward ${d}.`,
   noHoneyToday: 'No honey yet today, and any small thing counts.',
+  noHabitsYet: 'No habits yet',
+  noHoneyYetWeek: 'No honey logged this week yet.',
+  directionWeek: (honey, target) => `This week · ${honey} honey · target ${target}`,
+  feedingHabits: 'FEEDING HABITS',
+  thisWeeksLogs: 'THIS WEEK\u2019S LOGS',
 
   // nektar
   honeyPot: 'Honey pot',
@@ -239,6 +247,8 @@ export const STR = {
   makeGoal: 'Make this my goal',
   edit: 'Edit',
   addTreat: '+ Add a treat',
+  goalHint: 'Tap Redeem on it below to move it here.',
+  noTreatChosen: 'Saving for something good — add a treat below.',
   pastTreats: (n) => `PAST TREATS (${n}) ▸`,
 
   // history
@@ -254,6 +264,14 @@ export const STR = {
   backdated: 'Backdated logs keep the time you choose — or “earlier that day”.',
   addToDay: (d) => `Add to ${d} —`,
   lockedTag: (d) => `${d} · LOCKED 🔒`,
+  blockTime: 'BLOCK TIME',
+  existingBlocks: 'EXISTING BLOCKS',
+  newBlock: 'NEW BLOCK',
+  allDay: 'All day',
+  timeRange: 'Time range',
+  blockLabelHint: 'appointment, travel, event…',
+  none: 'None',
+  addBlock: 'Add block',
 
   // weekly review
   weeklyReviewTitle: 'Your week, in honey',

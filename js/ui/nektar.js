@@ -2,7 +2,7 @@
 
 import { esc, iconHTML } from '../util.js';
 import {
-  hiveDateStr, savedHoney, weeklyAverage, honeyForMonth, featuredReward, weeksToGo, monthKey,
+  hiveDateStr, savedHoney, weeklyAverage, honeyForMonth, weeksToGo, monthKey, suggestIcon,
 } from '../logic.js';
 import { tabPage, beeHTML } from './components.js';
 import * as edit from './edit.js';
@@ -21,7 +21,12 @@ export function render(ctx, root) {
   const saved = savedHoney(ctx.state.logs, ctx.state.redemptions);
   const month = honeyForMonth(ctx.state.logs, monthKey(D));
   const avg = weeklyAverage(ctx.state.logs, now);
-  const featured = featuredReward(ctx.state, now);
+  const active = ctx.state.rewards.filter((r) => r.active !== false);
+
+  // The featured card is only the confirm step (a treat tapped "Redeem"), or
+  // the goal line, or a calm empty state — never a half-filled confirm card.
+  const featured = ctx.state.featuredRewardId ? active.find((r) => r.id === ctx.state.featuredRewardId) : null;
+  const goal = active.find((r) => r.is_goal);
 
   let featuredHTML = '';
   if (featured) {
@@ -36,15 +41,31 @@ export function render(ctx, root) {
       <button class="btn big" style="width:100%;margin-top:7px" data-wait>${esc(S.wait10)}</button>
       <div class="row" style="margin-top:7px"><span class="mut" style="font-size:12px;margin-right:auto">${esc(S.yesIsSmall)}</span><button class="btn small" data-spend="${esc(featured.id)}">${esc(S.yesSpend(featured.honey_price))}</button><button class="btn small" data-no>${esc(S.no)}</button></div>
     </div>`;
+  } else if (goal) {
+    const ready = saved >= goal.honey_price;
+    const need = Math.max(0, goal.honey_price - saved);
+    const weeks = weeksToGo(saved, goal.honey_price, avg);
+    featuredHTML = `<div class="card" style="border:1.5px solid var(--honey);background:var(--honey-bg)">
+      <div class="row">${beeHTML(ctx, 'cheer', { size: 46 })}
+        <div style="flex:1;font-size:14px"><b>${esc(S.savingFor)} ${esc(goal.name)}</b><div class="mut" style="font-size:12px">${ready ? esc(S.readyNow) : `${esc(S.moreHoney(need))} · ${esc(S.moreWeeks(weeks))}`}</div></div>
+      </div>
+      <div class="foot" style="margin-top:8px">${esc(S.goalHint)}</div>
+    </div>`;
+  } else {
+    featuredHTML = `<div class="card" style="border:1.5px dashed var(--honey-brd);background:var(--honey-bg)">
+      <div class="row">${beeHTML(ctx, 'hello', { size: 46 })}<div class="sub" style="flex:1">${esc(S.noTreatChosen)}</div></div>
+    </div>`;
   }
 
-  const active = ctx.state.rewards.filter((r) => r.active !== false);
   const treats = active.filter((r) => r.id !== (featured && featured.id)).slice(0, 5);
-  const more = active.length > 5 ? `<span class="pill add">${S.moreLabel(active.length - 5)}</span>` : '';
   const treatRows = treats.map((r) => {
     const ready = saved >= r.honey_price;
+    const need = Math.max(0, r.honey_price - saved);
     const weeks = weeksToGo(saved, r.honey_price, avg);
-    return `<div class="listrow"><span>${iconHTML(r.icon)}</span><span class="lr-name">${esc(r.name)}<small class="lr-sub">${r.honey_price} honey · ${ready ? esc(S.readyNow) : esc(S.moreWeeks(weeks))}</small></span><button class="more-bare" data-treat-more="${esc(r.id)}">⋯</button><button class="btn small" data-redeem="${esc(r.id)}">${esc(S.redeem)}</button></div>`;
+    const action = ready
+      ? `<button class="btn small" data-redeem="${esc(r.id)}">${esc(S.redeem)}</button>`
+      : `<button class="btn small" disabled style="opacity:.55">${esc(S.moreHoney(need))}</button>`;
+    return `<div class="listrow"><span>${iconHTML(r.icon)}</span><span class="lr-name">${esc(r.name)}<small class="lr-sub">${r.honey_price} honey · ${ready ? esc(S.readyNow) : esc(S.moreWeeks(weeks))}</small></span><button class="more-bare" data-treat-more="${esc(r.id)}">⋯</button>${action}</div>`;
   }).join('');
 
   const redemptions = ctx.state.redemptions.slice().reverse();
@@ -116,15 +137,50 @@ function bind(ctx, root, featured) {
     });
     host.querySelector('[data-edit]').addEventListener('click', () => edit.open(ctx, root, 'reward', id));
   }));
-  root.querySelector('[data-add-treat]')?.addEventListener('click', () => {
-    const name = window.prompt(S.addTreat.replace('+ ', '') + ' — name');
-    if (!name) return;
-    const price = parseInt(window.prompt('Honey price', '30'), 10) || 30;
-    ctx.state.rewards.push({ id: 'reward_' + Date.now(), name, icon: { kind: 'emoji', value: '🍯', fallback_letter: name[0] }, honey_price: price, is_goal: false, active: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    ctx.save(); ctx.refresh();
-  });
+  root.querySelector('[data-add-treat]')?.addEventListener('click', () => addTreatSheet(ctx, root));
   root.querySelector('[data-past]')?.addEventListener('click', () => {
     const p = root.querySelector('.past');
     if (p) p.style.display = p.style.display === 'none' ? '' : 'none';
+  });
+}
+
+// In-app "Add a treat" sheet (bug 8/15): name + price + an emoji from the
+// keyword map, never a remote/stock image and never a native prompt().
+function addTreatSheet(ctx, root) {
+  const S = ctx.S;
+  const host = document.createElement('div');
+  host.innerHTML = `<div class="scrim"></div><div class="sheet">
+    <div class="sheeth"><span class="sh-title">${esc(S.addTreat)}</span><button class="close" data-close>✕</button></div>
+    <div class="fieldrow"><label>${esc(S.name)}</label><div class="val"><input id="treat-name" placeholder="${esc(S.name)}" style="font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%"></div></div>
+    <div class="fieldrow"><label>Honey price</label><div class="val"><input id="treat-price" type="number" value="30" min="1" max="999" style="font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%"></div></div>
+    <div class="fieldrow"><label>${esc(S.icon)}</label><div class="val"><input id="treat-emoji" style="font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:64px;text-align:center"></div></div>
+    <button class="btn big" style="margin-top:12px" data-add-save>${esc(S.addTreat)}</button>
+  </div>`;
+  (root.querySelector('.screen') || root).appendChild(host);
+  const close = () => host.remove();
+  host.querySelector('[data-close]').addEventListener('click', close);
+  host.querySelector('.scrim').addEventListener('click', close);
+  const nameInput = host.querySelector('#treat-name');
+  const emojiInput = host.querySelector('#treat-emoji');
+  const suggest = () => {
+    const n = nameInput.value.trim();
+    const ic = suggestIcon(n);
+    emojiInput.value = ic.value || (ic.fallback_letter || '🍯');
+    emojiInput.placeholder = '🍯';
+  };
+  nameInput.addEventListener('input', suggest);
+  setTimeout(() => nameInput.focus(), 50);
+  host.querySelector('[data-add-save]').addEventListener('click', () => {
+    const name = nameInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+    const price = parseInt(host.querySelector('#treat-price').value, 10) || 30;
+    const emoji = emojiInput.value.trim() || suggestIcon(name).value || '🍯';
+    ctx.state.rewards.push({
+      id: 'reward_' + Date.now(), name,
+      icon: { kind: 'emoji', value: emoji, fallback_letter: name[0].toUpperCase() },
+      honey_price: Math.min(999, Math.max(1, price)), is_goal: false, active: true,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    });
+    ctx.save(); ctx.refresh();
   });
 }

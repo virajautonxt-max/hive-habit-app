@@ -5,13 +5,14 @@ import { esc, iconHTML, fmtDate } from '../util.js';
 import {
   hiveDateStr, addDaysStr, weekdayIndex, dayTypeFor, dayTypeEffects, getMode, dayContextFromLogs,
   formatTime, minutesSinceMidnight, parseTime, planForDate, habitHoney, scoringFor,
-  workWindowOn, arrivalOnTime, anchorDateTime, isDayEditable, logsSoFar,
+  workWindowOn, arrivalOnTime, anchorDateTime, isDayEditable, logsSoFar, suggestIcon,
 } from '../logic.js';
 import { tabPage, sayBoxHTML, combStrip, chipsHTML, beeHTML, demoChipsHTML } from './components.js';
 import { bannerHTML, smallWinHTML } from './rough.js';
 import { cardHTML as awayCardHTML } from './away.js';
 import * as daytype from './daytype.js';
 import * as ai from '../ai.js';
+import { prompt as promptSheet, confirm as confirmSheet } from './sheet.js';
 
 let headingOutUntil = null;
 let focus = { running: false, endAt: 0, total: 25 * 60, habitId: null, startedAt: 0 };
@@ -22,6 +23,9 @@ function todayStr(c) { return hiveDateStr(c.now()); }
 function dateLineFor(ctx, mode, dayType, D, now) {
   const base = fmtDate(D);
   const time = formatTime(minutesSinceMidnight(now));
+  // After midnight the hive day is still the previous day (§6.9); label it
+  // "late" so the header doesn't look wrong (BUGS.md note under bug 12).
+  if (minutesSinceMidnight(now) < 240) return `${base} · late`;
   if (dayType === 'away') return `${base} · ${time}`;
   if (mode === 'evening' || mode === 'day' || mode === 'bedtime') return `${base} · ${time}`;
   if (mode === 'work') {
@@ -91,8 +95,9 @@ function logRow(l, ctx) {
   else { icon = { kind: 'emoji', value: '✨' }; name = 'Log'; }
   const delta = l.honey_delta || 0;
   const d = delta > 0 ? `<span class="good">+${delta}</span>` : delta < 0 ? `<span class="bad">${delta}</span>` : '';
-  const time = l.time || ctx.S.backdated.replace(/ .*/, '');
-  return `<div class="listrow"><span>${iconHTML(icon)}</span><span class="lr-name">${esc(name)}${amt ? ' ' + esc(amt) : ''}<small class="lr-sub">${esc(l.time || 'earlier that day')}${isDayEditable(l.date, ctx.now()) ? ' · editable' : ''}</small></span>${d}<button class="more-bare" data-log-del="${esc(l.id)}" aria-label="${esc(ctx.S.ariaMenu)}">⋯</button></div>`;
+  const late = l.type === 'sleep_time' && l.time && parseTime(l.time) < 240;
+  const subTime = late ? `${l.time} ${ctx.S.late}` : (l.time || 'earlier that day');
+  return `<div class="listrow"><span>${iconHTML(icon)}</span><span class="lr-name">${esc(name)}${amt ? ' ' + esc(amt) : ''}<small class="lr-sub">${esc(subTime)}${isDayEditable(l.date, ctx.now()) ? ' · editable' : ''}</small></span>${d}<button class="more-bare" data-log-del="${esc(l.id)}" aria-label="${esc(ctx.S.ariaMenu)}">⋯</button></div>`;
 }
 
 function demoAwayToday(ctx) {
@@ -330,12 +335,15 @@ function bedtimeBody(ctx, D, now) {
     ? 'walk 07:15 · water · quiet time 20:00 · bed 22:30.'
     : (tmr.length ? tmr.map((p) => `${(p.title || '').toLowerCase()}${p.time ? ' ' + p.time : ''}`).join(' · ') + '.' : '');
   const bedAnchor = ctx.state.anchors.find((a) => a.kind === 'bed');
-  const bedTime = bedAnchor ? bedAnchor.time : formatTime(minutesSinceMidnight(now));
+  // After midnight the still-open day means going to bed "late": offer the real
+  // time (02:06) rather than the anchor or a calendar-capped 23:59 (bug 14).
+  const late = minutesSinceMidnight(now) < 240;
+  const bedTime = late ? formatTime(minutesSinceMidnight(now)) : (bedAnchor ? bedAnchor.time : formatTime(minutesSinceMidnight(now)));
   const windTime = ctx.state.seededDemo ? '21:45' : formatTime(parseTime(bedTime) - 30);
   return `
     <div style="text-align:center;margin-top:6px">${beeHTML(ctx, 'sleep', { size: 96 })}</div>
     <div class="card"><div class="row"><div style="flex:1"><b style="font-size:17px;font-family:Outfit,sans-serif">${esc(S.goingToBed)}</b><div class="mut" style="font-size:12px">${esc(S.windDownFired(windTime))}</div></div></div>
-      <button class="btn big" style="margin-top:10px;width:100%" data-bed>${esc(S.yesLog(bedTime))}</button>
+      <button class="btn big" style="margin-top:10px;width:100%" data-bed data-bed-time="${esc(bedTime)}" data-bed-late="${late ? '1' : '0'}">${esc(S.yesLog(bedTime))}${late ? ' ' + esc(S.late) : ''}</button>
       <div class="foot" style="text-align:center;margin-top:7px"><button class="link" data-bed-change>${esc(S.changeTime)}</button></div>
     </div>
     <div class="card tight"><div class="ghead">${esc(S.tomorrow)}</div><div class="sub" style="color:var(--ink);margin-top:6px">${esc(line)}</div></div>`;
@@ -440,7 +448,7 @@ export function render(ctx, root, opts = {}) {
   const body = opts.summaryOnly && ctx.state.seededDemo
     ? `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">${dayChip(ctx, dayType)}${modeTag(mode, ctx, now, workWindowOn(ctx.state.workWindow, weekdayIndex(D)) || { start: '09:00', end: '17:00' })}<div class="card tight"><div class="ghead">${esc(ctx.S.todaySoFar)}</div><div class="sub" style="margin-top:6px">Walk +2 · Medicine +1 · Water ×3 +3.</div></div></div>`
     : `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">${dayChip(ctx, dayType)}${buildBody(ctx, mode, D, now, opts)}</div>`;
-  root.innerHTML = tabPage(ctx, 'buzz', { date, title, honey, night: mode === 'bedtime' }, body);
+  root.innerHTML = tabPage(ctx, 'buzz', { date, title, honey }, body);
 
   bind(ctx, root, D, now, mode);
   if (opts.openDayTypeSheet) daytype.open(ctx, root, D);
@@ -477,8 +485,9 @@ function bind(ctx, root, D, now, mode) {
   const S = ctx.S;
 
   root.querySelector('[data-daychip]').addEventListener('click', () => daytype.open(ctx, root, D));
-  root.querySelector('[data-heading]')?.addEventListener('click', () => {
-    const m = window.prompt('Pick 10 / 20 / 30 minutes', '10');
+  root.querySelector('[data-heading]')?.addEventListener('click', async () => {
+    const m = await promptSheet({ title: S.headingOut, label: 'Minutes', inputType: 'number', value: '10', hint: '10 / 20 / 30 minutes', okLabel: S.headingOut });
+    if (m == null) return;
     const mins = [10, 20, 30].includes(parseInt(m, 10)) ? parseInt(m, 10) : 10;
     headingOutUntil = new Date(now.getTime() + mins * 60000);
     ctx.refresh();
@@ -496,12 +505,11 @@ function bind(ctx, root, D, now, mode) {
     ctx.save();
     ctx.refresh();
   }));
-  root.querySelector('[data-go-add]')?.addEventListener('click', () => {
-    const name = window.prompt('What to take?');
-    if (name) {
-      ctx.state.goingOut.push({ id: 'go_' + Date.now(), name, icon: { kind: 'emoji', value: '🎒', fallback_letter: name[0] }, order: ctx.state.goingOut.length + 1, habit_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-      ctx.save(); ctx.refresh();
-    }
+  root.querySelector('[data-go-add]')?.addEventListener('click', async () => {
+    const name = await promptSheet({ title: S.thingsToTake, label: 'What to take?', okLabel: S.addLabel });
+    if (!name) return;
+    ctx.state.goingOut.push({ id: 'go_' + Date.now(), name, icon: suggestIcon(name), order: ctx.state.goingOut.length + 1, habit_id: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    ctx.save(); ctx.refresh();
   });
   root.querySelector('[data-arrive]')?.addEventListener('click', () => ctx.act.logArrival());
   root.querySelector('[data-leave-work]')?.addEventListener('click', () => { ctx.refresh(); });
@@ -532,21 +540,14 @@ function bind(ctx, root, D, now, mode) {
   root.querySelectorAll('[data-upnext-skip]').forEach((b) => b.addEventListener('click', () => ctx.act.planSkip(b.getAttribute('data-upnext-skip'))));
   root.querySelectorAll('[data-plan-done]').forEach((b) => b.addEventListener('click', () => ctx.act.planDone(b.getAttribute('data-plan-done'))));
   root.querySelectorAll('[data-plan-edit]').forEach((b) => b.addEventListener('click', () => {
-    const id = b.getAttribute('data-plan-edit');
-    const t = window.prompt('Time (HH:MM), or blank to remove', '');
-    if (t === null) return;
-    const p = ctx.state.plans.find((x) => x.id === id);
-    if (!p) return;
-    if (t === '') { ctx.state.plans = ctx.state.plans.filter((x) => x.id !== id); }
-    else if (/^\d{1,2}:\d{2}$/.test(t)) { p.time = t; }
-    ctx.save(); ctx.refresh();
+    planEditSheet(ctx, root, b.getAttribute('data-plan-edit'));
   }));
-  root.querySelectorAll('[data-plan-more]').forEach((b) => b.addEventListener('click', (e) => {
+  root.querySelectorAll('[data-plan-more]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
     const id = b.getAttribute('data-plan-more');
     const p = ctx.state.plans.find((x) => x.id === id);
     if (!p) return;
-    const act = window.confirm('Skip this pill?');
+    const act = await confirmSheet({ title: S.skip, message: 'Skip this pill?', okLabel: S.skip, cancelLabel: S.no });
     if (act) ctx.act.planSkip(id);
   }));
   root.querySelectorAll('[data-evening]').forEach((b) => b.addEventListener('click', () => ctx.act.logHabit(b.getAttribute('data-evening'), { source: 'chip' })));
@@ -555,28 +556,48 @@ function bind(ctx, root, D, now, mode) {
   root.querySelector('[data-tomorrow-type]')?.addEventListener('click', () => daytype.open(ctx, root, addDaysStr(D, 1)));
   root.querySelector('[data-aiadd]')?.addEventListener('click', () => {
     const tomorrow = addDaysStr(D, 1);
-    ctx.act.planAddItem(tomorrow, { title: 'Quiet time', icon: { kind: 'emoji', value: '🧘' }, time: '20:00', slot: 'evening', ref_id: null, created_by: 'ai' });
+    if (ctx.state.seededDemo) {
+      // Demo screenshot keeps the mockup's dashed suggestion.
+      ctx.act.planAddItem(tomorrow, { title: 'Quiet time', icon: { kind: 'emoji', value: '🧘' }, time: '20:00', slot: 'evening', ref_id: null, created_by: 'ai' });
+      return;
+    }
+    // No-AI rules suggestion: the most-logged habit not already in tomorrow's plan.
+    const existing = new Set(planForDate(ctx.state.plans, tomorrow).map((p) => p.ref_id).filter(Boolean));
+    const counts = {};
+    for (const l of ctx.state.logs) if (l.ref_id) counts[l.ref_id] = (counts[l.ref_id] || 0) + 1;
+    const candidate = ctx.state.habits
+      .filter((h) => h.active !== false && !h.archived_at && !existing.has(h.id))
+      .sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0))[0];
+    if (candidate) {
+      ctx.act.planAddItem(tomorrow, { title: candidate.name, icon: candidate.icon, time: candidate.preferred_time || null, slot: candidate.slot || 'any', ref_id: candidate.id, created_by: 'ai' });
+    }
   });
-  root.querySelectorAll('[data-add-today]').forEach((b) => b.addEventListener('click', () => {
-    const name = window.prompt('Add a pill');
-    if (name) ctx.act.planAddItem(D, { title: name, icon: { kind: 'emoji', value: '📌' }, time: null, slot: 'any', ref_id: null, created_by: 'user' });
+  root.querySelectorAll('[data-add-today]').forEach((b) => b.addEventListener('click', async () => {
+    const name = await promptSheet({ title: 'Add a pill', label: S.name, okLabel: S.addLabel });
+    if (name) ctx.act.planAddItem(D, { title: name, icon: suggestIcon(name), time: null, slot: 'any', ref_id: null, created_by: 'user' });
   }));
-  root.querySelectorAll('[data-add-tomorrow]').forEach((b) => b.addEventListener('click', () => {
-    const name = window.prompt('Add a pill');
-    if (name) ctx.act.planAddItem(addDaysStr(D, 1), { title: name, icon: { kind: 'emoji', value: '📌' }, time: null, slot: 'any', ref_id: null, created_by: 'user' });
+  root.querySelectorAll('[data-add-tomorrow]').forEach((b) => b.addEventListener('click', async () => {
+    const name = await promptSheet({ title: 'Add a pill', label: S.name, okLabel: S.addLabel });
+    if (name) ctx.act.planAddItem(addDaysStr(D, 1), { title: name, icon: suggestIcon(name), time: null, slot: 'any', ref_id: null, created_by: 'user' });
   }));
-  root.querySelector('[data-bed]')?.addEventListener('click', () => {
-    const t = window.prompt('Bed time (HH:MM)', formatTime(minutesSinceMidnight(now)));
-    if (t) ctx.act.logSleep(t);
+  root.querySelector('[data-bed]')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const t = btn.getAttribute('data-bed-time') || formatTime(minutesSinceMidnight(now));
+    ctx.act.logSleep(t);
   });
-  root.querySelector('[data-bed-change]')?.addEventListener('click', () => root.querySelector('[data-bed]')?.click());
+  root.querySelector('[data-bed-change]')?.addEventListener('click', () => {
+    const btn = root.querySelector('[data-bed]');
+    const t = btn ? btn.getAttribute('data-bed-time') : formatTime(minutesSinceMidnight(now));
+    bedTimeSheet(ctx, root, t);
+  });
   root.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
     const id = b.getAttribute('data-chip');
     if (id) ctx.act.logHabit(id, { source: 'chip' });
   }));
-  root.querySelectorAll('[data-log-del]').forEach((b) => b.addEventListener('click', (e) => {
+  root.querySelectorAll('[data-log-del]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (window.confirm('Delete this log?')) ctx.act.deleteLog(b.getAttribute('data-log-del'));
+    const ok = await confirmSheet({ title: 'Delete', message: 'Delete this log?', okLabel: 'Delete', cancelLabel: S.no });
+    if (ok) ctx.act.deleteLog(b.getAttribute('data-log-del'));
   }));
   const undo = root.querySelector('[data-undo-rough]');
   if (undo) undo.addEventListener('click', () => ctx.act.forceDayType(D, 'normal'));
@@ -636,4 +657,51 @@ function sortSheet(ctx, root) {
     const t = state.tasks.find((x) => x.id === sel.getAttribute('data-move'));
     if (t) { t.bucket = sel.value; ctx.save(); ctx.refresh(); }
   }));
+}
+
+// In-app edit for a plan pill: change the time or remove it (no prompt()).
+function planEditSheet(ctx, root, id) {
+  const S = ctx.S;
+  const p = ctx.state.plans.find((x) => x.id === id);
+  if (!p) return;
+  const host = document.createElement('div');
+  host.innerHTML = `<div class="scrim"></div><div class="sheet">
+    <div class="sheeth"><span class="sh-title">${esc(S.tweakPill)}</span><button class="close" data-close>✕</button></div>
+    <div class="fieldrow"><label>Time</label><div class="val"><input type="time" id="pe-time" value="${esc(p.time || '')}"></div></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost small" data-remove style="color:var(--coral)">Remove</button><button class="btn big" style="flex:1" data-save>${esc(S.saveChanges)}</button></div>
+  </div>`;
+  (root.querySelector('.screen') || root).appendChild(host);
+  const close = () => host.remove();
+  host.querySelector('[data-close]').addEventListener('click', close);
+  host.querySelector('.scrim').addEventListener('click', close);
+  host.querySelector('[data-save]').addEventListener('click', () => {
+    const t = host.querySelector('#pe-time').value;
+    if (t) p.time = t;
+    ctx.save(); ctx.refresh();
+  });
+  host.querySelector('[data-remove]').addEventListener('click', () => {
+    ctx.state.plans = ctx.state.plans.filter((x) => x.id !== id);
+    ctx.save(); ctx.refresh();
+  });
+}
+
+// In-app "change time" for bedtime: accepts any time, so a late night can pick
+// 00:00–03:59 for the still-open day (bug 14).
+function bedTimeSheet(ctx, root, initial) {
+  const S = ctx.S;
+  const host = document.createElement('div');
+  host.innerHTML = `<div class="scrim"></div><div class="sheet">
+    <div class="sheeth"><span class="sh-title">${esc(S.changeTime)}</span><button class="close" data-close>✕</button></div>
+    <div class="fieldrow"><label>Bed time</label><div class="val"><input type="time" id="bed-time" value="${esc(initial)}"></div></div>
+    <div class="foot" style="margin-top:6px">${esc(S.lateHint)}</div>
+    <button class="btn big" style="margin-top:12px" data-save>${esc(S.saveChanges)}</button>
+  </div>`;
+  (root.querySelector('.screen') || root).appendChild(host);
+  const close = () => host.remove();
+  host.querySelector('[data-close]').addEventListener('click', close);
+  host.querySelector('.scrim').addEventListener('click', close);
+  host.querySelector('[data-save]').addEventListener('click', () => {
+    const t = host.querySelector('#bed-time').value;
+    if (t) { ctx.act.logSleep(t); close(); }
+  });
 }

@@ -3,7 +3,9 @@
 import { esc, iconHTML } from '../util.js';
 import { scoringFor, DEFAULT_SETTINGS, pendingChangesFor } from '../logic.js';
 import { exportState, importState } from '../store.js';
+import { resetAiProbe } from '../ai.js';
 import * as edit from './edit.js';
+import { prompt as promptSheet, alert as alertSheet } from './sheet.js';
 
 function toggle(ctx, key, val, onLabel, offLabel) {
   const on = !!val;
@@ -90,9 +92,10 @@ function bind(ctx, root) {
   root.querySelector('#s-ai')?.addEventListener('change', (e) => {
     st.ai_host = e.target.value;
     root.querySelector('#ai-url-row').style.display = st.ai_host === 'none' ? 'none' : '';
+    resetAiProbe();
     ctx.save();
   });
-  root.querySelector('#s-aiurl')?.addEventListener('change', (e) => { st.ai_url = e.target.value; ctx.save(); });
+  root.querySelector('#s-aiurl')?.addEventListener('change', (e) => { st.ai_url = e.target.value; resetAiProbe(); ctx.save(); });
   root.querySelector('#s-lang')?.addEventListener('change', (e) => { st.language = e.target.value; ctx.save(); });
   root.querySelector('#s-ping')?.addEventListener('change', (e) => { st.plan_ping_time = e.target.value; ctx.save(); });
   root.querySelector('#s-eve')?.addEventListener('change', (e) => { st.evening_start = e.target.value; ctx.save(); });
@@ -110,14 +113,12 @@ function bind(ctx, root) {
     ctx.refresh();
   }));
 
-  root.querySelector('[data-pin]')?.addEventListener('click', () => {
-    if (st.pin) { st.pin = null; }
-    else {
-      const p = window.prompt('Set a 4-digit PIN');
-      if (p && /^\d{4}$/.test(p)) st.pin = p;
-      else if (p) window.alert('PIN must be 4 digits');
-    }
-    ctx.save(); ctx.refresh();
+  root.querySelector('[data-pin]')?.addEventListener('click', async () => {
+    if (st.pin) { st.pin = null; ctx.save(); ctx.refresh(); return; }
+    const p = await promptSheet({ title: S.appPin, label: '4-digit PIN', inputType: 'text', okLabel: 'Set PIN', hint: 'Optional · locks the app on this device' });
+    if (p == null) return;
+    if (/^\d{4}$/.test(p)) { st.pin = p; ctx.save(); ctx.refresh(); }
+    else await alertSheet({ title: S.appPin, message: 'PIN must be 4 digits.' });
   });
 
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
@@ -139,7 +140,7 @@ function bind(ctx, root) {
       ctx.save();
       ctx.refresh();
     } catch (err) {
-      window.alert('Could not import that file.');
+      await alertSheet({ title: S.backup, message: 'Could not import that file.' });
     }
   });
 }

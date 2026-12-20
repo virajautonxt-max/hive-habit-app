@@ -10,7 +10,7 @@ import {
   dayTypeFor, dayTypeEffects, scoringFor, habitHoney, badHabitPenalty, applyDayType,
   wakeOnTime, leaveOnTime, arrivalOnTime, isDayEditable, planForDate, draftPlanByRules,
   autoAcceptPlan, honeySoFar, todayDirection, weekdayIndex, workWindowOn, getMode,
-  dayContextFromLogs, DEFAULT_SETTINGS,
+  dayContextFromLogs, DEFAULT_SETTINGS, savedHoney, wholeDayBlock, applyBlocksToItems,
 } from './logic.js';
 import * as ai from './ai.js';
 
@@ -26,6 +26,7 @@ import * as review from './ui/review.js';
 import * as edit from './ui/edit.js';
 import * as daytype from './ui/daytype.js';
 import * as settings from './ui/settings.js';
+import { startVoice } from './ui/mic.js';
 
 const clock = createClock();
 let state = null;
@@ -317,7 +318,11 @@ function actions(c) {
   async function ensureTomorrowPlan() {
     const now = c.now();
     const tomorrow = addDaysStr(hiveDateStr(now), 1);
-    if (planForDate(s().plans, tomorrow).length) return;
+    const attempted = s()._planDraftDates || {};
+    // Don't draft again once we've tried, even if every item was blocked (F1).
+    if (planForDate(s().plans, tomorrow).length || attempted[tomorrow]) return;
+    attempted[tomorrow] = true;
+    s()._planDraftDates = attempted;
     const input = {
       date: tomorrow,
       day_type: dayTypeFor(s(), tomorrow),
@@ -325,7 +330,12 @@ function actions(c) {
       settings: s().settings,
     };
     const res = await ai.draftPlan(input, s().settings);
-    for (const it of res.items) {
+    // A whole-day block on tomorrow also sets the day type (F1).
+    const whole = wholeDayBlock(s(), tomorrow);
+    if (whole && whole.day_type) silentForceDay(tomorrow, whole.day_type, { source: 'block', trigger_text: whole.label || null });
+    // Blocked windows suppress plan items and pings for that day (F1).
+    const items = applyBlocksToItems(res.items, s(), tomorrow);
+    for (const it of items) {
       s().plans.push({
         id: newId('plan'), date: tomorrow, title: it.title, icon: it.icon, time: it.time, slot: it.slot,
         ref_id: it.ref_id, kind: it.kind || 'habit', status: 'planned', created_by: it.created_by || 'rules',
@@ -354,6 +364,7 @@ function actions(c) {
     const now = c.now();
     const reward = s().rewards.find((r) => r.id === rewardId);
     if (!reward) return;
+    if (savedHoney(s().logs, s().redemptions) < reward.honey_price) return; // never below 0
     s().redemptions.push({ id: newId('red'), reward_id: rewardId, honey_spent: reward.honey_price, date: hiveDateStr(now) });
     s().featuredRewardId = null;
     c.save();
@@ -503,15 +514,7 @@ function bindGlobal() {
     if (micBtn) {
       const id = micBtn.getAttribute('data-mic');
       const input = document.getElementById(id);
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (SR && input) {
-        const rec = new SR();
-        rec.lang = (state.settings && state.settings.speech_language) || 'en-US';
-        rec.onresult = (ev) => { input.value = ev.results[0][0].transcript; };
-        try { rec.start(); } catch (err) { input.focus(); }
-      } else if (input) {
-        input.focus();
-      }
+      startVoice({ button: micBtn, input, lang: (state.settings && state.settings.speech_language) || 'en-US' });
     }
   });
 }

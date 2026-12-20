@@ -48,9 +48,9 @@ export function navBar(ctx, active) {
   </nav>`;
 }
 
-export function tabPage(ctx, active, { date, title, honey, night }, bodyHTML) {
-  const cls = night ? 'screen night' : 'screen';
-  return `<div class="${cls}">${topBar(ctx, { date, title, honey })}<div class="body">${bodyHTML}</div>${navBar(ctx, active)}</div>`;
+export function tabPage(ctx, active, { date, title, honey }, bodyHTML) {
+  // One theme across all tabs at all times (bug 12): no dark/night palette.
+  return `<div class="screen">${topBar(ctx, { date, title, honey })}<div class="body">${bodyHTML}</div>${navBar(ctx, active)}</div>`;
 }
 
 export function combHTML(cells) {

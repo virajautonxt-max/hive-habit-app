@@ -21,6 +21,43 @@ export function aiModel(settings) {
   return (settings && settings.ai_model) || 'qwen2.5:7b';
 }
 
+// Reachability probe so setup can lead with "Set up step by step →" the moment
+// it knows no local AI is reachable (the normal case on a phone). A response of
+// any kind means a server is listening; a network error / timeout means it isn't.
+let _probePromise = null;
+let _reachable = null;
+
+export function aiReachable() { return _reachable; }
+
+export function resetAiProbe() { _probePromise = null; _reachable = null; }
+
+export function probeAi(settings) {
+  if (_probePromise) return _probePromise;
+  if (!settings || settings.ai_host === 'none') {
+    _reachable = false;
+    _probePromise = Promise.resolve(false);
+    return _probePromise;
+  }
+  _probePromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        await fetch(`${aiEndpoint(settings).replace(/\/$/, '')}/api/tags`, {
+          method: 'GET', cache: 'no-store', signal: controller.signal,
+        });
+        _reachable = true;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (e) {
+      _reachable = false;
+    }
+    return _reachable;
+  })();
+  return _probePromise;
+}
+
 function stripFences(text) {
   return String(text || '').replace(/```(?:json)?/gi, '').trim();
 }

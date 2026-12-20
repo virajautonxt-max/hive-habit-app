@@ -251,6 +251,85 @@ t('validateEntries drops unknown ids, clamps, drops bad time', () => {
   ok(!('time' in out[0]));
 });
 
+// ---------------------------------------------------------------- §8.6 setup parser
+
+t('parseSetupText wake around 9', () => eq(L.parseSetupText('wake around 9').wake, '09:00'));
+t('parseSetupText bed by 10:30 -> 22:30', () => eq(L.parseSetupText('bed by 10:30').bed, '22:30'));
+t('parseSetupText day off tomorrow', () => ok(L.parseSetupText('tomorrow is a day off').dayOffTomorrow));
+t('parseSetupText leave + work hours', () => {
+  const p = L.parseSetupText('leave the house at 7:45 and work from 9 to 5');
+  eq(p.leave, '07:45');
+  eq(p.workStart, '09:00');
+  eq(p.workEnd, '17:00');
+});
+t('parseSetupText combined fills wake/bed/day-off', () => {
+  const p = L.parseSetupText('wake around 9, bed by 10:30, tomorrow is a day off');
+  eq(p.wake, '09:00');
+  eq(p.bed, '22:30');
+  ok(p.dayOffTomorrow);
+});
+t('parseClockMention honours am/pm', () => {
+  eq(L.parseClockMention('7am', false), 7 * 60);
+  eq(L.parseClockMention('11pm', false), 23 * 60);
+  eq(L.parseClockMention('11pm', true), 23 * 60);
+});
+t('draftSetupLocal uses parsed times, not demo defaults', () => {
+  const d = L.draftSetupLocal('wake around 9 and bed by 10:30, tomorrow is a day off');
+  const wake = d.anchors.find((a) => a.kind === 'wake');
+  const bed = d.anchors.find((a) => a.kind === 'bed');
+  eq(wake.time, '09:00');
+  eq(bed.time, '22:30');
+  ok(d.dayOffTomorrow);
+});
+t('draftSetupLocal does not fabricate anchors', () => {
+  const d = L.draftSetupLocal('just a note about my day');
+  eq(d.anchors.length, 0);
+  eq(d.workWindow, null);
+});
+t('draftSetupLocal picks habits from the words', () => {
+  const d = L.draftSetupLocal('walk in the morning and drink water');
+  ok(d.habits.some((h) => h.name === 'Walk'));
+  ok(d.habits.some((h) => h.name === 'Water'));
+});
+
+t('parseSetupText wake at 7 am', () => eq(L.parseSetupText('wake at 7 am').wake, '07:00'));
+t('parseSetupText bed by 10:30pm stays 22:30', () => eq(L.parseSetupText('bed by 10:30pm').bed, '22:30'));
+t('parseClockMention evening default lifts to pm', () => {
+  eq(L.parseClockMention('9', true), 21 * 60);
+  eq(L.parseClockMention('9', false), 9 * 60);
+});
+t('parseSetupText no time words -> all null', () => {
+  const p = L.parseSetupText('just a quiet day at home');
+  eq(p.wake, null); eq(p.bed, null); eq(p.leave, null);
+  eq(p.workStart, null); eq(p.workEnd, null); eq(p.dayOffTomorrow, false);
+});
+t('suggestIcon plural stem', () => eq(L.suggestIcon('walks').value, '🚶'));
+t('suggestIcon running', () => eq(L.suggestIcon('running').value, '🏃'));
+t('suggestIcon Hinglish chai', () => eq(L.suggestIcon('chai').value, '🍵'));
+t('suggestIcon Hinglish paani', () => eq(L.suggestIcon('paani').value, '💧'));
+t('suggestIcon no match falls back to letter', () => {
+  const s = L.suggestIcon('qqqzzz');
+  ok(!s.value && s.fallback_letter === 'Q');
+});
+
+// ---------------------------------------------------------------- blocked time (F1)
+
+t('blocksForDate filters by date', () => eq(L.blocksForDate(mkState({ blocks: [{ date: D19 }, { date: '2026-12-20' }] }), D19).length, 1));
+t('wholeDayBlock finds all-day block', () => ok(L.wholeDayBlock(mkState({ blocks: [{ date: D19, from: null, to: null }] }), D19)));
+t('wholeDayBlock ignores time-range block', () => eq(L.wholeDayBlock(mkState({ blocks: [{ date: D19, from: '09:00', to: '12:00' }] }), D19), null));
+t('blockedWindowFor whole day covers any minute', () => ok(L.blockedWindowFor(mkState({ blocks: [{ date: D19, from: null, to: null }] }), D19, 600)));
+t('blockedWindowFor range covers inside only', () => {
+  ok(L.blockedWindowFor(mkState({ blocks: [{ date: D19, from: '09:00', to: '12:00' }] }), D19, 600));
+  eq(L.blockedWindowFor(mkState({ blocks: [{ date: D19, from: '09:00', to: '12:00' }] }), D19, 720), null);
+});
+t('applyBlocksToItems suppresses items inside range', () => {
+  const items = [{ time: '07:00' }, { time: '10:00' }, { time: null }];
+  eq(L.applyBlocksToItems(items, mkState({ blocks: [{ date: D19, from: '09:00', to: '12:00' }] }), D19).length, 2);
+});
+t('applyBlocksToItems whole day suppresses everything', () => {
+  eq(L.applyBlocksToItems([{ time: '10:00' }, { time: null }], mkState({ blocks: [{ date: D19, from: null, to: null }] }), D19).length, 0);
+});
+
 // ---------------------------------------------------------------- summary
 
 console.log(`PASS ${pass} / FAIL ${fail}`);

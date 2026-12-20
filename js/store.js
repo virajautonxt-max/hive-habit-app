@@ -94,6 +94,7 @@ export function normalizeState(obj) {
     plans: [],
     tasks: [],
     dayStates: [],
+    blocks: [],
     focusPrefs: { default_minutes: 25, link_habit_id: null },
     weeklyReviews: [],
     scoringConfig: null,
