@@ -1,6 +1,6 @@
 // sw.js — offline cache for the Hive app (no build step, so the file list is explicit).
 
-const CACHE = 'hive-v1';
+const CACHE = 'hive-1797755869705';
 
 const APP_SHELL = [
   './',
@@ -103,17 +103,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets: cache-first, but never substitute HTML for a script/image.
+  // Static assets: network-first so updates always arrive; cache is the offline fallback.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
-        return res;
-      });
-    })
+    fetch(req).then((res) => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+      }
+      return res;
+    }).catch(() => caches.match(req))
   );
 });
