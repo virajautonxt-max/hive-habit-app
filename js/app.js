@@ -113,38 +113,38 @@ function actions(c) {
     c.vibrate(12);
   }
 
-  function logBonus(type, time, directionId, base) {
+  function logBonus(type, time, directionId, base, dateStr) {
     const now = c.now();
-    const dateStr = hiveDateStr(now);
-    const dayType = dayTypeFor(s(), dateStr);
+    const day = dateStr || hiveDateStr(now);
+    const dayType = dayTypeFor(s(), day);
     const final = applyDayType(base, dayType, scoringFor(s()));
     pushLog({
-      id: newId('log'), date: dateStr, time: time || formatTime(minutesSinceMidnight(now)), type,
+      id: newId('log'), date: day, time: time || (day === hiveDateStr(now) ? formatTime(minutesSinceMidnight(now)) : null), type,
       ref_id: null, amount: null, direction_id: directionId, honey_delta: final, base_honey: base,
-      source: 'manual', backdated: false, created_at: iso(now), updated_at: iso(now),
+      source: 'manual', backdated: day !== hiveDateStr(now), created_at: iso(now), updated_at: iso(now),
     });
     c.save();
     c.refresh();
   }
 
-  function logWake(time) {
+  function logWake(time, dateStr) {
     const now = c.now();
-    const dateStr = hiveDateStr(now);
-    const wd = weekdayIndex(dateStr);
+    const day = dateStr || hiveDateStr(now);
+    const wd = weekdayIndex(day);
     const wakeAnchor = s().anchors.find((a) => a.kind === 'wake' && (a.weekdays || []).includes(wd));
-    const onTime = wakeOnTime(new Date(`${dateStr}T${time}`), wakeAnchor ? wakeAnchor.time : null, now);
-    logBonus('wake_time', time, wakeAnchor ? wakeAnchor.direction_id : null, onTime ? scoringFor(s()).wake_on_time_bonus : 0);
+    const onTime = wakeOnTime(new Date(`${day}T${time}`), wakeAnchor ? wakeAnchor.time : null, now);
+    logBonus('wake_time', time, wakeAnchor ? wakeAnchor.direction_id : null, onTime ? scoringFor(s()).wake_on_time_bonus : 0, day);
   }
 
-  function logSleep(time) {
+  function logSleep(time, dateStr) {
     const now = c.now();
-    const dateStr = hiveDateStr(now);
-    const wd = weekdayIndex(dateStr);
+    const day = dateStr || hiveDateStr(now);
+    const wd = weekdayIndex(day);
     const bedAnchor = s().anchors.find((a) => a.kind === 'bed' && (a.weekdays || []).includes(wd));
     pushLog({
-      id: newId('log'), date: dateStr, time, type: 'sleep_time', ref_id: null, amount: null,
+      id: newId('log'), date: day, time, type: 'sleep_time', ref_id: null, amount: null,
       direction_id: bedAnchor ? bedAnchor.direction_id : null, honey_delta: 0, base_honey: 0,
-      source: 'manual', backdated: false, created_at: iso(now), updated_at: iso(now),
+      source: 'manual', backdated: day !== hiveDateStr(now), created_at: iso(now), updated_at: iso(now),
     });
     c.save();
     c.refresh();
@@ -177,13 +177,15 @@ function actions(c) {
     const dateStr = opts.date || hiveDateStr(now);
     const dayType = dayTypeFor(s(), dateStr);
     const sc = scoringFor(s());
-    const over = s().logs.filter((l) => l.date === dateStr && l.type === 'bad_habit' && l.ref_id === badHabitId).length + 1 > (bad.daily_limit != null ? bad.daily_limit : 1);
+    const amount = opts.amount != null ? opts.amount : 1;
+    const existing = s().logs.filter((l) => l.date === dateStr && l.type === 'bad_habit' && l.ref_id === badHabitId).reduce((sum, l) => sum + (l.amount || 1), 0);
+    const over = existing + amount > (bad.daily_limit != null ? bad.daily_limit : 1);
     const base = over && dayType === 'normal' ? -badHabitPenalty(bad) : 0;
     const final = applyDayType(base, dayType, sc);
     const time = opts.time || (dateStr === hiveDateStr(now) ? formatTime(minutesSinceMidnight(now)) : null);
     pushLog({
       id: newId('log'), date: dateStr, time, type: 'bad_habit', ref_id: badHabitId,
-      amount: 1, direction_id: bad.direction_id, honey_delta: final, base_honey: base,
+      amount, direction_id: bad.direction_id, honey_delta: final, base_honey: base,
       source: opts.source || 'chip', backdated: dateStr !== hiveDateStr(now),
       created_at: iso(now), updated_at: iso(now),
     });
@@ -208,13 +210,13 @@ function actions(c) {
     c.refresh();
   }
 
-  function logMood(mood) {
+  function logMood(mood, dateStr) {
     const now = c.now();
-    const dateStr = hiveDateStr(now);
+    const day = dateStr || hiveDateStr(now);
     pushLog({
-      id: newId('log'), date: dateStr, time: formatTime(minutesSinceMidnight(now)), type: 'mood',
+      id: newId('log'), date: day, time: day === hiveDateStr(now) ? formatTime(minutesSinceMidnight(now)) : null, type: 'mood',
       ref_id: null, amount: null, direction_id: null, honey_delta: 0, base_honey: 0,
-      source: 'manual', backdated: false, source_text: mood, created_at: iso(now), updated_at: iso(now),
+      source: 'manual', backdated: day !== hiveDateStr(now), source_text: mood, created_at: iso(now), updated_at: iso(now),
     });
     c.save();
     c.refresh();
@@ -317,31 +319,35 @@ function actions(c) {
 
   async function ensureTomorrowPlan() {
     const now = c.now();
-    const tomorrow = addDaysStr(hiveDateStr(now), 1);
+    const today = hiveDateStr(now);
+    const tomorrow = addDaysStr(today, 1);
     const attempted = s()._planDraftDates || {};
-    // Don't draft again once we've tried, even if every item was blocked (F1).
-    if (planForDate(s().plans, tomorrow).length || attempted[tomorrow]) return;
-    attempted[tomorrow] = true;
-    s()._planDraftDates = attempted;
-    const input = {
-      date: tomorrow,
-      day_type: dayTypeFor(s(), tomorrow),
-      habits: s().habits, anchors: s().anchors, logs: s().logs, tasks: s().tasks.filter((t) => !t.done_at),
-      settings: s().settings,
-    };
-    const res = await ai.draftPlan(input, s().settings);
-    // A whole-day block on tomorrow also sets the day type (F1).
-    const whole = wholeDayBlock(s(), tomorrow);
-    if (whole && whole.day_type) silentForceDay(tomorrow, whole.day_type, { source: 'block', trigger_text: whole.label || null });
-    // Blocked windows suppress plan items and pings for that day (F1).
-    const items = applyBlocksToItems(res.items, s(), tomorrow);
-    for (const it of items) {
-      s().plans.push({
-        id: newId('plan'), date: tomorrow, title: it.title, icon: it.icon, time: it.time, slot: it.slot,
-        ref_id: it.ref_id, kind: it.kind || 'habit', status: 'planned', created_by: it.created_by || 'rules',
-        accepted: false, auto_accepted: false, optional: it.optional || false,
-        created_at: iso(now), updated_at: iso(now),
-      });
+    // Draft both rows once so the evening plan arrives pre-filled, not as an
+    // empty "+ Add" chore (§6.5). Don't draft again once tried (F1).
+    for (const date of [tomorrow, today]) {
+      if (planForDate(s().plans, date).length || attempted[date]) continue;
+      attempted[date] = true;
+      s()._planDraftDates = attempted;
+      const input = {
+        date,
+        day_type: dayTypeFor(s(), date),
+        habits: s().habits, anchors: s().anchors, logs: s().logs, tasks: s().tasks.filter((t) => !t.done_at),
+        settings: s().settings,
+      };
+      const res = await ai.draftPlan(input, s().settings);
+      // A whole-day block also sets the day type (F1).
+      const whole = wholeDayBlock(s(), date);
+      if (whole && whole.day_type) silentForceDay(date, whole.day_type, { source: 'block', trigger_text: whole.label || null });
+      // Blocked windows suppress plan items and pings for that day (F1).
+      const items = applyBlocksToItems(res.items, s(), date);
+      for (const it of items) {
+        s().plans.push({
+          id: newId('plan'), date, title: it.title, icon: it.icon, time: it.time, slot: it.slot,
+          ref_id: it.ref_id, kind: it.kind || 'habit', status: 'planned', created_by: it.created_by || 'rules',
+          accepted: false, auto_accepted: false, optional: it.optional || false,
+          created_at: iso(now), updated_at: iso(now),
+        });
+      }
     }
     c.save();
     c.refresh();
@@ -452,7 +458,7 @@ function renderScreen(id) {
     case 'home-day': buzz.render(c, root, { mode: 'day' }); break;
     case 'home-evening-plan': buzz.render(c, root, { mode: 'evening' }); break;
     case 'bedtime': buzz.render(c, root, { mode: 'bedtime' }); break;
-    case 'day-type-sheet': buzz.render(c, root, { openDayTypeSheet: true, mode: 'day', summaryOnly: true }); break;
+    case 'day-type-sheet': buzz.render(c, root, { openDayTypeSheet: true, mode: 'day' }); break;
     case 'edit-sheet': edit.render(c, root, { targetType: 'habit', targetId: state.habits[0] && state.habits[0].id }); break;
     case 'bad-day': silentForceDay(hiveDateStr(now), 'rough', { source: 'auto', trigger_text: 'I feel low' }); buzz.render(c, root, { mode: 'morning' }); break;
     case 'away-day': silentForceDay(hiveDateStr(now), 'away', { source: 'planned' }); buzz.render(c, root, { mode: 'day' }); break;

@@ -20,6 +20,8 @@ export function render(ctx, root) {
   }
   const scoped = ctx.state.logs.filter((l) => days.includes(l.date));
   const earliest = scoped.length ? scoped.map((l) => l.date).sort()[0] : null;
+  const weekHoney = scoped.reduce((s, l) => s + (l.honey_delta || 0), 0);
+  const todayHoney = ctx.act.todayHoney();
 
   // first week notice
   if (!earliest || earliest >= addDaysStr(D, -3)) {
@@ -51,11 +53,14 @@ export function render(ctx, root) {
     <div class="card tight"><div class="ghead">${esc(S.whatWasHard)}</div>${hard}</div>
     <div class="card tight"><div class="ghead">${esc(S.patterns)}</div>${patterns}</div>
     ${sugHTML ? `<div class="card tight"><div class="ghead">${esc(S.suggestedChanges)}</div>${sugHTML}</div>` : ''}
-    ${summary.suggestions && summary.suggestions.length ? `<button class="btn big" data-accept>${esc(S.acceptChanges)}</button>` : ''}
-    <button class="btn ghost small" data-skip>${esc(S.skipWeek)}</button>
-    <button class="btn ghost small" data-unusual>${esc(S.unusualWeek)}</button>
+    <div class="review-actions">
+      ${summary.suggestions && summary.suggestions.length ? `<button class="btn big" data-accept>${esc(S.acceptChanges)}</button>` : ''}
+      <button class="btn ghost small" data-skip>${esc(S.skipWeek)}</button>
+      <button class="btn ghost small" data-unusual>${esc(S.unusualWeek)}</button>
+    </div>
   </div>`;
-  root.innerHTML = tabPage(ctx, 'buzz', { date: `${fmtDate(D)} · ${formatTime(now.getHours() * 60 + now.getMinutes())}`, title: S.weeklyReviewTitle, honey: ctx.act.todayHoney() }, body);
+  const dateLine = `This week: ${weekHoney} honey · today: ${todayHoney}`;
+  root.innerHTML = tabPage(ctx, 'buzz', { date: dateLine, title: S.weeklyReviewTitle, honey: todayHoney }, body);
 
   root.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => {
     const i = parseInt(b.getAttribute('data-sug'), 10);
@@ -91,16 +96,18 @@ function renderDemo(ctx, root) {
       ${row('🍪', 'Snack urge around 15:00')}
     </div>
     <div class="card tight"><div class="ghead">${esc(S.suggestedChanges)}</div>
-      ${row('<span class="tickbox">✓</span>', 'Medicine right after breakfast<small class="lr-sub">08:30 → 07:15 · easier once you\u2019ve eaten</small>')}
-      ${row('<span class="tickbox">✓</span>', 'Shorter walk<small class="lr-sub">30 min → 15 min · keeps it doable on busy mornings</small>')}
-      ${row('<span class="tickbox">✓</span>', 'Quiet time earlier<small class="lr-sub">21:30 → 20:30 · you were too sleepy by then</small>')}
+      ${row('<span class="tickbox">✓</span>', 'Medicine right after breakfast<small class="lr-sub">08:00 → 07:30 · easier once you\u2019ve eaten</small>')}
+      ${row('<span class="tickbox">✓</span>', 'Shorter walk<small class="lr-sub">20 min → 15 min · keeps it doable on busy mornings</small>')}
+      ${row('<span class="tickbox">✓</span>', 'Quiet time earlier<small class="lr-sub">21:00 → 20:30 · you were too sleepy by then</small>')}
       ${row('<span class="tickbox">✓</span>', 'Water nudge at 11:00<small class="lr-sub">water dips mid-morning</small>')}
     </div>
-    <button class="btn big" data-accept>${esc(S.acceptChanges)}</button>
-    <button class="btn ghost small" data-skip>${esc(S.skipWeek)}</button>
-    <button class="btn ghost small" data-unusual>${esc(S.unusualWeek)}</button>
+    <div class="review-actions">
+      <button class="btn big" data-accept>${esc(S.acceptChanges)}</button>
+      <button class="btn ghost small" data-skip>${esc(S.skipWeek)}</button>
+      <button class="btn ghost small" data-unusual>${esc(S.unusualWeek)}</button>
+    </div>
   </div>`;
-  root.innerHTML = tabPage(ctx, 'buzz', { date, title: S.weeklyReviewTitle, honey: 6 }, body);
+  root.innerHTML = tabPage(ctx, 'buzz', { date: 'This week: 6 honey · today: 6', title: S.weeklyReviewTitle, honey: 6 }, body);
   root.querySelector('[data-accept]').addEventListener('click', () => ctx.goto('buzz'));
   root.querySelector('[data-skip]').addEventListener('click', () => ctx.goto('buzz'));
   root.querySelector('[data-unusual]').addEventListener('click', () => ctx.goto('buzz'));

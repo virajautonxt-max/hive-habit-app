@@ -9,15 +9,15 @@ import { prompt as promptSheet } from './sheet.js';
 
 let drafting = false;
 
+const EXAMPLE = '“walk in the morning, water, medicine on time, bed by 10:30…”';
+
 function saybox(ctx, typed) {
-  // Full-width like the mockup, with the example text shown as a wrapping
-  // editable field (contenteditable so it can break onto two lines).
-  const has = typed && typed.trim();
-  const text = has ? typed.trim() : '“walk in the morning, water, medicine on time, bed by 10:30…”';
-  const color = has ? 'var(--ink)' : 'var(--mut)';
+  // The example is a CSS placeholder, never real text, so an untouched box has
+  // an empty value and can never be mistaken for user input.
+  const text = (typed && typed.trim()) || '';
   return `<div class="saybox" style="width:100%;margin-top:6px;text-align:left">
     <button class="mic" data-mic="setup-input" aria-label="Speak">🎤</button>
-    <div class="field" id="setup-input" role="textbox" contenteditable="true" style="color:${color}" aria-label="Tell me about your ideal day">${esc(text)}</div>
+    <div class="field" id="setup-input" role="textbox" contenteditable="true" data-ph="${esc(EXAMPLE)}" style="color:var(--ink)" aria-label="Tell me about your ideal day">${esc(text)}</div>
   </div>`;
 }
 
@@ -26,7 +26,13 @@ const HINT_EMOJI = {
   'medicine on time': '💊',
   'prayer or quiet time': '🧘',
   'bed by 10:30': '😴',
+  'meditate': '🧘',
+  'read': '📖',
+  'call a friend': '📞',
+  'tidy': '🧹',
 };
+
+const MORE_HINTS = ['meditate', 'read', 'call a friend', 'tidy'];
 
 function demoDraft() {
   const ic = (v) => ({ kind: 'emoji', value: v, fallback_letter: '•' });
@@ -108,42 +114,65 @@ export function render(ctx, root, step) {
         btn.textContent = S.setStepByStep;
         const foot = root.querySelector('[data-setup-footer]');
         if (foot) foot.textContent = S.noAiFooter;
+        const subEl = root.querySelector('[data-ideal-sub]');
+        if (subEl) subEl.textContent = S.idealDaySubNoAI;
       }
     });
   }
 
   const footer = hostNone ? S.noAiFooter : (settings.ai_host === 'pc' ? S.aiOnComputerFooter : S.aiOnPhoneFooter);
+  const lang = settings.language || S.english;
+  const sub = noAI ? S.idealDaySubNoAI : S.idealDaySub;
   const body = `
     <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px">
       <img class="beeimg" src="art/bee-hello.svg" style="width:104px;height:104px;margin-top:8px" alt="">
       <div class="h1">${esc(S.idealDayQuestion)}</div>
-      <div class="sub">${esc(S.idealDaySub)}</div>
+      <div class="sub" data-ideal-sub>${esc(sub)}</div>
       ${saybox(ctx, typed)}
-      <div class="foot" style="align-self:flex-start">${esc(S.speaking)} <b>${esc(S.english)} ▾</b></div>
+      <div class="foot" style="align-self:flex-start">${esc(S.speaking)} <button class="link" data-lang style="font-weight:700;color:var(--ink)">${esc(lang)} ▾</button></div>
       <div class="chips" style="justify-content:center;margin-top:4px">${S.hintChips.map((h) => `<button class="chip" data-hint="${esc(h)}">${HINT_EMOJI[h] ? HINT_EMOJI[h] + ' ' : ''}${esc(h)}</button>`).join('')}</div>
-      <button class="foot" style="text-decoration:underline;color:var(--honey-d)" data-more>${esc(S.moreIdeas)}</button>
+      <div class="chips more-ideas" style="justify-content:center;margin-top:4px;display:none">${MORE_HINTS.map((h) => `<button class="chip" data-hint="${esc(h)}">${HINT_EMOJI[h] ? HINT_EMOJI[h] + ' ' : ''}${esc(h)}</button>`).join('')}</div>
+      <button class="pill" data-more>${esc(S.moreIdeas)} +</button>
       <button class="btn big" style="width:100%;margin-top:8px" data-primary>${esc(noAI ? S.setStepByStep : S.draftMyDay)}</button>
     </div>`;
   root.innerHTML = `<div class="screen"><div class="top"><div class="tl"><div class="date">${esc(S.setupStep1of2)}</div><div class="title">${esc(S.yourHive)}</div></div><div class="tr"><button class="gear" data-act="settings" aria-label="${esc(S.gearLabel)}">⚙</button></div></div><div class="body nonav hasfooter">${body}</div><div class="stepper" data-setup-footer>${esc(footer)}</div></div>`;
 
   const setupInput = root.querySelector('#setup-input');
   if (setupInput) setupInput.addEventListener('input', () => { ctx.state.setup._typed = setupInput.textContent; });
+
+  // Hint chips append to what's already there; "more ideas" reveals extra chips
+  // instead of overwriting the user's answer.
   root.querySelectorAll('[data-hint]').forEach((b) => b.addEventListener('click', () => {
     const inp = root.querySelector('#setup-input');
-    inp.textContent = b.getAttribute('data-hint');
+    const cur = (inp.textContent || '').trim();
+    const hint = b.getAttribute('data-hint');
+    inp.textContent = cur ? `${cur} · ${hint}` : hint;
     ctx.state.setup._typed = inp.textContent;
-  }));
-  root.querySelector('[data-more]').addEventListener('click', () => {
-    const inp = root.querySelector('#setup-input');
-    inp.textContent = (inp.textContent.trim() ? inp.textContent.trim() + ' · ' : '') + 'meditate, read, call a friend, tidy';
     inp.focus();
+  }));
+  const moreRow = root.querySelector('.more-ideas');
+  root.querySelector('[data-more]').addEventListener('click', () => {
+    const show = moreRow.style.display === 'none';
+    moreRow.style.display = show ? '' : 'none';
+    root.querySelector('[data-more]').textContent = show ? S.fewerIdeas : S.moreIdeas;
   });
+
+  root.querySelector('[data-lang]')?.addEventListener('click', () => {
+    const LANGS = ['English', 'Hindi', 'Hinglish'];
+    const cur = settings.language || 'English';
+    const next = LANGS[(LANGS.indexOf(cur) + 1) % LANGS.length];
+    settings.language = next;
+    settings.speech_language = next === 'English' ? 'en-US' : 'hi-IN';
+    ctx.save();
+    ctx.refresh();
+  });
+
   root.querySelector('[data-primary]').addEventListener('click', async () => {
     const inp = root.querySelector('#setup-input');
     const text = (inp.textContent || '').trim();
     ctx.state.setup._typed = text;
     const noAIAtClick = hostNone || ai.aiReachable() === false;
-    if (noAIAtClick) {
+    if (noAIAtClick || !text) {
       goLocalSetup(ctx, text);
       return;
     }
@@ -151,7 +180,7 @@ export function render(ctx, root, step) {
     drafting = true;
     const btn = root.querySelector('[data-primary]');
     btn.textContent = 'Drafting…';
-    const res = await ai.draftSetup({ ideal_day_text: text || 'a calm, healthy day', language: 'English' }, settings);
+    const res = await ai.draftSetup({ ideal_day_text: text, language: settings.language || 'English', today: hiveDateStr(ctx.now()) }, settings);
     drafting = false;
     if (res.source === 'ai' && res.draft) {
       ctx.state.setup.draft = res.draft;
@@ -168,7 +197,7 @@ export function render(ctx, root, step) {
 function goLocalSetup(ctx, text) {
   const t = (text || '').trim();
   if (t) {
-    ctx.state.setup.draft = draftSetupLocal(t);
+    ctx.state.setup.draft = draftSetupLocal(t, hiveDateStr(ctx.now()));
     ctx.state.setup.ideal_text = t;
     ctx.state.setup.step = 'draft';
     ctx.state.setup.mode = 'ideal';
@@ -184,7 +213,7 @@ function goLocalSetup(ctx, text) {
 
 // ---- step 2: the draft ----
 
-function groupHTML(ctx, key, title, items, { summary, open, count, warn, arrow }) {
+function groupHTML(ctx, key, title, items, { summary, open, count, warn, arrow, cap }) {
   const S = ctx.S;
   const shown = items.slice(0, 5);
   const more = items.length > 5 ? `<span class="pill add">${S.moreLabel(items.length - 5)}</span>` : '';
@@ -192,7 +221,8 @@ function groupHTML(ctx, key, title, items, { summary, open, count, warn, arrow }
   const pills = shown.map((it, i) => warn
     ? `<button class="chip warn" data-item="${key}:${i}">${iconHTML(it.icon)}${esc(it.name)}</button>`
     : `<button class="pill" data-item="${key}:${i}">${iconHTML(it.icon)}${esc(it.name)}</button>`).join('');
-  const add = warn ? '' : `<button class="pill add" data-add="${key}">${esc(S.addLabel)}</button>`;
+  const atCap = cap != null && items.length >= cap;
+  const add = warn ? '' : `<button class="pill add" data-add="${key}"${atCap ? ' disabled' : ''}>${esc(S.addLabel)}</button>`;
   const inner = open
     ? `<div class="chips" style="margin-top:7px">${pills}${more}${add}</div>`
     : `<div class="sub" style="font-size:13px;color:var(--ink);margin-top:6px">${esc(summary)}</div>`;
@@ -208,7 +238,7 @@ export function applyDraft(c, draft) {
   }));
   const dirId = (i) => dirs[Math.min(3, Math.max(0, i || 0))] && dirs[Math.min(3, Math.max(0, i || 0))].id;
   const habits = (draft.habits || []).map((h) => ({
-    id: newId('habit'), name: h.name, aliases: [], icon: h.icon || suggestIcon(h.name),
+    id: newId('habit'), name: h.name, aliases: h.aliases || [], icon: h.icon || suggestIcon(h.name),
     direction_id: dirId(h.direction_index), unit: h.unit || null, default_amount: h.default_amount != null ? h.default_amount : 1,
     step_amount: h.unit === 'minutes' ? 5 : 1, honey_per_unit: h.honey_per_unit != null ? h.honey_per_unit : null,
     honey_flat: (h.honey_per_unit == null && h.honey_flat == null) ? 1 : h.honey_flat, daily_cap: h.daily_cap || null,
@@ -216,7 +246,7 @@ export function applyDraft(c, draft) {
     pinned_to_log: false, active: true, archived_at: null, created_at: ts, updated_at: ts,
   }));
   const badHabits = (draft.badHabits || []).map((h) => ({
-    id: newId('bad'), name: h.name, aliases: [], icon: h.icon || suggestIcon(h.name), direction_id: dirId(h.direction_index),
+    id: newId('bad'), name: h.name, aliases: h.aliases || [], icon: h.icon || suggestIcon(h.name), direction_id: dirId(h.direction_index),
     daily_limit: h.daily_limit || 1, penalty_honey: h.penalty_honey != null ? h.penalty_honey : 1,
     urge_pause_minutes: 10, pinned_to_log: false, active: true, archived_at: null, created_at: ts, updated_at: ts,
   }));
@@ -253,10 +283,30 @@ export function applyDraft(c, draft) {
     };
   });
   c.state.plans = tomorrow;
-  if (draft.dayOffTomorrow) {
-    const existing = (c.state.dayStates || []).find((ds) => ds.date === tomorrowStr);
-    if (existing) { existing.type = 'day_off'; existing.source = 'planned'; existing.updated_at = ts; }
-    else c.state.dayStates.push({ id: newId('ds'), date: tomorrowStr, type: 'day_off', source: 'planned', trigger_text: c.state.setup.ideal_text || null, created_at: ts, updated_at: ts });
+
+  // Day-off / day-type output from either path (AI or local) is written into
+  // dayStates up to 14 days ahead, source 'planned' (§5.10 / §8.3).
+  const todayStr = hiveDateStr(now);
+  const setPlannedDayType = (date, type) => {
+    if (date > addDaysStr(todayStr, 14)) return;
+    const existing = (c.state.dayStates || []).find((ds) => ds.date === date);
+    if (existing) { existing.type = type; existing.source = 'planned'; existing.updated_at = ts; }
+    else c.state.dayStates.push({ id: newId('ds'), date, type, source: 'planned', trigger_text: c.state.setup.ideal_text || null, created_at: ts, updated_at: ts });
+  };
+  const offDates = new Set(draft.dayOffDates || []);
+  if (draft.dayOffTomorrow) offDates.add(tomorrowStr);
+  for (const d of offDates) setPlannedDayType(d, 'day_off');
+  // Away ranges are a distinct day type — never day_off (§5.10).
+  for (const d of draft.awayDates || []) setPlannedDayType(d, 'away');
+  for (const dt of draft.dayTypes || []) {
+    if (!dt || !dt.from || !dt.to) continue;
+    let d = dt.from;
+    let guard = 0;
+    while (d <= dt.to && guard < 15) {
+      setPlannedDayType(d, dt.type);
+      d = addDaysStr(d, 1);
+      guard += 1;
+    }
   }
   c.state.setup.complete = true;
   c.state.setup.step = 'ideal';
@@ -266,23 +316,27 @@ function renderDraft(ctx, root) {
   const S = ctx.S;
   const d = ctx.state.setup.draft;
   const open = ctx.state.setup.openGroups || { directions: true, bad: true };
-  const times = [...(d.anchors || []).map((a) => ({ icon: a.kind === 'wake' ? '☀' : a.kind === 'bed' ? '😴' : a.kind === 'leave' ? '🚪' : '🧭', name: a.time })), ...(d.workWindow ? [{ icon: '💼', name: `${d.workWindow.start}–${d.workWindow.end}` }] : [])];
+  const timeLabel = { wake: 'Wake', leave: 'Leave', bed: 'Bed', activity: 'Time' };
+  const times = [
+    ...(d.anchors || []).map((a) => ({ icon: a.kind === 'wake' ? '☀' : a.kind === 'bed' ? '😴' : a.kind === 'leave' ? '🚪' : '🧭', name: `${timeLabel[a.kind] || 'Time'} ${a.time}` })),
+    ...(d.workWindow ? [{ icon: '💼', name: `Work ${d.workWindow.start}–${d.workWindow.end}` }] : []),
+  ];
 
   // Directions pills use the four palette dots, not emoji, like the mockup.
   const dirPills = d.directions.map((x, i) => `<button class="pill" data-item="directions:${i}"><span style="width:9px;height:9px;border-radius:50%;background:${esc(DIRECTION_COLOURS[i] || '#57B35E')};display:inline-block"></span> ${esc(x.name)}</button>`).join('');
   const dirSummary = d.directions.map((x) => x.name).join(' · ');
   const dirGroup = open.directions
-    ? `<div class="card tight"><button class="ghead" data-toggle="directions" style="width:100%;background:none;border:none;padding:0;text-align:left">${esc(S.directions)} <span class="sum">▾</span></button><div class="chips" style="margin-top:7px">${dirPills}<button class="pill add" data-add="directions">${esc(S.addLabel)}</button></div></div>`
+    ? `<div class="card tight"><button class="ghead" data-toggle="directions" style="width:100%;background:none;border:none;padding:0;text-align:left">${esc(S.directions)} <span class="sum">▾</span></button><div class="chips" style="margin-top:7px">${dirPills}<button class="pill add" data-add="directions"${d.directions.length >= 4 ? ' disabled' : ''}>${esc(S.addLabel)}</button></div></div>`
     : `<div class="card tight"><button class="ghead" data-toggle="directions" style="width:100%;background:none;border:none;padding:0;text-align:left">${esc(S.directions)} <span class="sum">▸</span></button><div class="sub" style="font-size:13px;color:var(--ink);margin-top:6px">${esc(dirSummary)}</div></div>`;
 
   const groups = [
     dirGroup,
-    groupHTML(ctx, 'times', S.times, times.map((x) => ({ icon: { kind: 'emoji', value: x.icon }, name: x.name })), { open: open.times, count: times.length, summary: times.map((x) => `${x.icon} ${x.name}`).join(' · ') }),
-    groupHTML(ctx, 'habits', S.goodHabits, d.habits.map((x) => ({ icon: x.icon, name: x.name.toLowerCase() })), { open: open.habits, count: d.habits.length, summary: d.habits.map((x) => `${x.icon.value} ${x.name.toLowerCase()}`).join(' · ') }),
-    groupHTML(ctx, 'bad', S.easeOff, d.badHabits.map((x) => ({ icon: x.icon, name: `${x.name} · ${x.daily_limit} a day · −${x.penalty_honey}` })), { open: open.bad, arrow: '▸', warn: true, summary: d.badHabits.map((x) => `${x.name.toLowerCase()}`).join(' · ') || 'none' }),
-    groupHTML(ctx, 'goingout', S.goingOut, d.goingOut.map((x) => ({ icon: x.icon, name: x.name.toLowerCase() })), { open: open.goingout, count: d.goingOut.length, summary: d.goingOut.map((x) => `${x.icon.value} ${x.name.toLowerCase()}`).join(' · ') }),
-    groupHTML(ctx, 'treats', S.treats, d.rewards.map((x) => ({ icon: x.icon, name: `${x.name.toLowerCase()} ${x.honey_price}` })), { open: open.treats, summary: d.rewards.map((x) => `${x.icon.value} ${x.name.toLowerCase()} ${x.honey_price}`).join(' · ') }),
-    groupHTML(ctx, 'todos', S.todos, d.todos.map((x) => ({ icon: x.icon, name: x.title.toLowerCase() })), { open: open.todos, summary: d.todos.map((x) => `${x.icon.value} ${x.title.toLowerCase()}`).join(' · ') || 'none' }),
+    groupHTML(ctx, 'times', S.times, times.map((x) => ({ icon: { kind: 'emoji', value: x.icon }, name: x.name })), { open: open.times, count: times.length, cap: 8, summary: times.map((x) => `${x.icon} ${x.name}`).join(' · ') }),
+    groupHTML(ctx, 'habits', S.goodHabits, d.habits.map((x) => ({ icon: x.icon, name: x.name.toLowerCase() })), { open: open.habits, count: d.habits.length, cap: 12, summary: d.habits.map((x) => `${x.icon.value} ${x.name.toLowerCase()}`).join(' · ') }),
+    groupHTML(ctx, 'bad', S.easeOff, d.badHabits.map((x) => ({ icon: x.icon, name: `${x.name} · ${x.daily_limit} a day · over = −${x.penalty_honey} honey` })), { open: open.bad, arrow: '▸', warn: true, cap: 3, summary: d.badHabits.map((x) => `${x.name.toLowerCase()}`).join(' · ') || 'none' }),
+    groupHTML(ctx, 'goingout', S.goingOut, d.goingOut.map((x) => ({ icon: x.icon, name: x.name.toLowerCase() })), { open: open.goingout, count: d.goingOut.length, cap: 6, summary: d.goingOut.map((x) => `${x.icon.value} ${x.name.toLowerCase()}`).join(' · ') }),
+    groupHTML(ctx, 'treats', S.treats, d.rewards.map((x) => ({ icon: x.icon, name: `${x.name.toLowerCase()} ${x.honey_price}` })), { open: open.treats, cap: 8, summary: d.rewards.map((x) => `${x.icon.value} ${x.name.toLowerCase()} ${x.honey_price}`).join(' · ') }),
+    groupHTML(ctx, 'todos', S.todos, d.todos.map((x) => ({ icon: x.icon, name: x.title.toLowerCase() })), { open: open.todos, cap: 5, summary: d.todos.map((x) => `${x.icon.value} ${x.title.toLowerCase()}`).join(' · ') || 'none' }),
   ];
   const next = (d.nextThings || []).slice(0, 3).map((n) => `${n.icon.value} ${n.title.toLowerCase()}${n.time ? ' ' + n.time : ''}`).join(' · ');
   const nextLine = next ? `<div class="sub" style="color:var(--ink)">${esc(S.tomorrowStarts)} ${esc(next)}.</div>` : '';
@@ -292,7 +346,7 @@ function renderDraft(ctx, root) {
       ${groups.join('')}
       ${nextLine}
       <button class="btn big" data-accept>${esc(S.looksGood)}</button>
-      <button class="foot" style="text-align:center;text-decoration:underline" data-change-later>${esc(S.changeLater)}</button>
+      <button class="link" style="min-height:44px;align-self:center" data-change-later>${esc(S.changeLater)}</button>
     </div></div>`;
 
   root.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
@@ -304,6 +358,17 @@ function renderDraft(ctx, root) {
   }));
   root.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', async () => {
     const key = b.getAttribute('data-add');
+    const caps = { directions: 4, times: 8, habits: 12, bad: 3, goingout: 6, treats: 8, todos: 5 };
+    const list = { directions: d.directions, times, habits: d.habits, bad: d.badHabits, goingout: d.goingOut, treats: d.rewards, todos: d.todos }[key];
+    if (list && list.length >= caps[key]) return; // never exceed a cap at entry
+    if (key === 'times') {
+      const t = await promptSheet({ title: 'Add a time', label: 'Time (HH:MM)', inputType: 'time', okLabel: ctx.S.addLabel });
+      if (!t) return;
+      d.anchors.push({ kind: 'activity', time: t, label: 'Time' });
+      ctx.save();
+      renderDraft(ctx, root);
+      return;
+    }
     const name = await promptSheet({ title: ctx.S.myOwn, label: ctx.S.name, okLabel: ctx.S.addLabel });
     if (!name) return;
     if (key === 'directions') d.directions.push({ name, icon: suggestIcon(name), weekly_target_honey: 15 });
@@ -388,6 +453,7 @@ function workSheet(ctx, root, ww, onSave) {
   host.querySelector('[data-save]').addEventListener('click', () => {
     const s = host.querySelector('#ww-start').value;
     const e = host.querySelector('#ww-end').value;
+    if (s && e && e <= s) { host.querySelector('#ww-end').focus(); return; }
     if (s && e) onSave(s, e);
     close();
   });

@@ -120,7 +120,7 @@ export function buildDemoState() {
     habit('demo_walk', 'Walk', '🚶', 'demo_health', { aliases: ['walking', 'stroll'], unit: 'minutes', default_amount: 20, step_amount: 5, honey_per_unit: 0.1, honey_flat: null, daily_cap: 3, weekdays: [1, 2, 3, 4, 5], preferred_time: '07:15', slot: 'morning', pinned_to_log: true }),
     habit('demo_water', 'Water', '💧', 'demo_health', { aliases: ['drink'], unit: 'glasses', default_amount: 1, honey_flat: 1, daily_cap: 8, slot: 'any', pinned_to_log: true }),
     habit('demo_medicine', 'Medicine', '💊', 'demo_health', { aliases: ['meds'], honey_flat: 1, daily_cap: 1, preferred_time: '08:00', slot: 'morning', pinned_to_log: true }),
-    habit('demo_quiet', 'Quiet time', '🧘', 'demo_mind', { aliases: ['meditate', 'prayer'], unit: 'minutes', default_amount: 10, step_amount: 5, honey_per_unit: 0.1, honey_flat: null, daily_cap: 2, preferred_time: '16:00', slot: 'day', pinned_to_log: false }),
+    habit('demo_quiet', 'Quiet time', '🧘', 'demo_mind', { aliases: ['meditate', 'prayer'], unit: 'minutes', default_amount: 15, step_amount: 5, honey_per_unit: 0.1, honey_flat: null, daily_cap: 2, preferred_time: '16:00', slot: 'day', pinned_to_log: false }),
     habit('demo_read', 'Read', '📖', 'demo_mind', { aliases: ['reading'], honey_flat: 1, slot: 'evening', pinned_to_log: false }),
     habit('demo_call', 'Call a friend', '📞', 'demo_people', { aliases: ['call'], honey_flat: 1, slot: 'any', pinned_to_log: false }),
     habit('demo_knit', 'Knit', '🧶', 'demo_home', { aliases: ['knitting'], unit: 'minutes', default_amount: 30, step_amount: 5, honey_flat: 1, daily_cap: 3, slot: 'any', pinned_to_log: false }),
@@ -189,6 +189,7 @@ export function buildDemoState() {
   logs.push(entry(T, '08:12', 'arrival', { direction_id: 'demo_health', honey_delta: 0, base_honey: 0, source: 'manual' }));
   logs.push(habitLog(T, '09:00', 'demo_water', 'demo_health', 1, 1));
   logs.push(habitLog(T, '11:30', 'demo_water', 'demo_health', 1, 1));
+  logs.push(habitLog(T, '13:00', 'demo_water', 'demo_health', 1, 1));
   // One snack already logged (within the daily limit, so honey_delta 0) makes
   // the Log rule line and the urge-pause screen read "2nd snack" like the mockup.
   logs.push(entry(T, '11:00', 'bad_habit', { ref_id: 'demo_snack', amount: 1, direction_id: 'demo_health', honey_delta: 0, base_honey: 0, source: 'chip' }));

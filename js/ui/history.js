@@ -3,12 +3,15 @@
 import { esc, iconHTML, fmtDate, monthName } from '../util.js';
 import {
   hiveDateStr, monthKey, honeyOnDay, honeyForMonth, dayTypeFor, isDayEditable, addDaysStr,
-  weekStartStr, honeyForWeek, matchLog, toDateStr, parseDateStr, honeySoFar,
-  blocksForDate, suggestIcon, scoringFor, applyDayType,
+  weekStartStr, honeyForWeek, toDateStr, parseDateStr, honeySoFar, blocksForDate, suggestIcon,
+  scoringFor, applyDayType, formatTime, minutesSinceMidnight, getMode, dayContextFromLogs,
+  urgeCountToday, parseTime, habitHoney,
 } from '../logic.js';
 import { newId } from '../store.js';
 import { tabPage, sayBoxHTML, chipsHTML, demoChipsHTML } from './components.js';
 import { confirm as confirmSheet } from './sheet.js';
+import { openLogMenu, chipMenu } from './log.js';
+import * as ai from '../ai.js';
 
 let currentMonth = null;
 let dayView = null;
@@ -39,13 +42,12 @@ function renderMonth(ctx, root) {
   const title = monthName(currentMonth);
   const monthHoney = honeyForMonth(ctx.state.logs, currentMonth);
   const daysLogged = ctx.state.logs.filter((l) => l.date.startsWith(currentMonth)).map((l) => l.date).filter((v, i, a) => a.indexOf(v) === i).length;
+  const avgHoney = daysLogged ? Math.round(monthHoney / daysLogged) : 0;
 
   const { cells } = monthGrid(y, m - 1);
   const cal = cells.map((c) => {
     if (c.blank) return `<span class="cal blank"></span>`;
-    const honey = (ctx.state.seededDemo && c.date === '2026-12-19')
-      ? 8
-      : honeyOnDay(ctx.state.logs, c.date);
+    const honey = honeyOnDay(ctx.state.logs, c.date);
     const type = dayTypeFor(ctx.state, c.date);
     const dot = type === 'day_off' ? '🍃' : type === 'away' ? '🧳' : '';
     const isToday = c.date === D;
@@ -74,8 +76,8 @@ function renderMonth(ctx, root) {
 
   const todayShort = `${fmtDate(D).split(' ').slice(0, 2).join(' ')}`;
   const body = `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">
-    <div class="row"><button class="tag mut" data-month="-1">‹</button><b>${esc(title)} ${y}</b><button class="tag mut" data-month="1">›</button><span class="foot" style="margin-left:auto">${esc(S.dayLegend)}</span></div>
-    <div class="sub">${esc(S.daysLogged(daysLogged))}</div>
+    <div class="row" style="align-items:center"><button class="calnav" data-month="-1" aria-label="Previous month">‹</button><b class="month-title">${esc(title)} ${y}</b><button class="calnav" data-month="1" aria-label="Next month">›</button></div>
+    <div class="sub">${esc(S.daysLogged(daysLogged, avgHoney))} · ${esc(S.dayLegend)}</div>
     <div class="card tight">
       <div class="calhead"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="calgrid">${cal}</div>
@@ -102,21 +104,45 @@ function renderDay(ctx, root) {
   const D = dayView;
   const editable = isDayEditable(D, now);
   const honey = honeyOnDay(ctx.state.logs, D);
-  const logs = ctx.state.logs.filter((l) => l.date === D && (l.type === 'habit' || l.type === 'bad_habit' || l.type === 'note' || l.type === 'mood'));
+  // Show every log type so the rows add up to the header honey (§5.13/acceptance 17),
+  // ordered on the 04:00 day axis with untimed "earlier that day" rows last (§6.9).
+  const dm = (t) => { const m = parseTime(t); return m < 240 ? m + 1440 : m; };
+  const logs = ctx.state.logs.filter((l) => l.date === D).sort((a, b) => {
+    const am = a.time ? dm(a.time) : 1e9;
+    const bm = b.time ? dm(b.time) : 1e9;
+    return am - bm;
+  });
   const rows = logs.map((l) => {
     const h = ctx.state.habits.find((x) => x.id === l.ref_id) || ctx.state.badHabits.find((x) => x.id === l.ref_id);
-    const icon = h ? h.icon : (l.type === 'mood' ? { kind: 'emoji', value: '🙂' } : { kind: 'emoji', value: '✨' });
-    const name = h ? h.name : (l.type === 'note' ? (l.source_text || 'Note') : l.type === 'mood' ? 'Mood' : l.type);
-    const amt = l.type === 'habit' && h && h.unit === 'minutes' ? ` ${l.amount} min` : (l.type === 'habit' && l.amount > 1 ? ` ×${l.amount}` : '');
+    let icon = { kind: 'emoji', value: '✨' };
+    let name = l.type;
+    let amt = '';
+    if (l.type === 'habit') { if (h) { icon = h.icon; name = h.name; amt = h.unit === 'minutes' ? ` ${l.amount} min` : (l.amount > 1 ? ` ×${l.amount}` : ''); } }
+    else if (l.type === 'bad_habit') { if (h) { icon = h.icon; name = h.name; } }
+    else if (l.type === 'wake_time') { icon = { kind: 'emoji', value: '☀️' }; name = 'Woke up'; }
+    else if (l.type === 'sleep_time') { icon = { kind: 'emoji', value: '😴' }; name = 'Bed'; }
+    else if (l.type === 'arrival') { icon = { kind: 'emoji', value: '🏢' }; name = 'Arrived'; }
+    else if (l.type === 'leave') { icon = { kind: 'emoji', value: '🚪' }; name = 'Out the door'; }
+    else if (l.type === 'urge_resisted') { icon = { kind: 'emoji', value: '💪' }; name = 'Paused an urge'; }
+    else if (l.type === 'mood') { icon = { kind: 'emoji', value: l.source_text === 'low' ? '🌧' : l.source_text === 'good' ? '😊' : '🙂' }; name = 'Mood'; }
+    else if (l.type === 'note') { icon = { kind: 'emoji', value: '📝' }; name = l.source_text || 'Note'; }
+    else if (l.type === 'task_done') { icon = { kind: 'emoji', value: '✅' }; name = l.source_text || 'Task'; }
+    else if (l.type === 'focus_session') { icon = { kind: 'emoji', value: '🧭' }; name = 'Focus'; }
     const delta = l.honey_delta || 0;
-    return `<div class="listrow"><span>${iconHTML(icon)}</span><span class="lr-name">${esc(name)}${amt}<small class="lr-sub">${esc(l.time || 'earlier that day')}</small></span>${delta ? (delta > 0 ? `<span class="good">+${delta}</span>` : `<span class="bad">${delta}</span>`) : ''}${editable ? `<button class="more-bare" data-del="${esc(l.id)}" aria-label="${esc(S.ariaMenu)}">⋯</button>` : ''}</div>`;
+    const late = l.time && parseTime(l.time) < 240 && !['wake_time', 'leave', 'arrival'].includes(l.type);
+    const subTime = late ? `${l.time} ${S.late}` : (l.time || 'earlier that day');
+    return `<div class="listrow"><span>${iconHTML(icon)}</span><span class="lr-name">${esc(name)}${amt}<small class="lr-sub">${esc(subTime)}</small></span>${delta ? (delta > 0 ? `<span class="good">+${delta}</span>` : `<span class="bad">${delta}</span>`) : ''}${editable ? `<button class="more-bare" data-del="${esc(l.id)}" aria-label="${esc(S.ariaMenu)}">⋯</button>` : ''}</div>`;
   }).join('');
 
   const header = editable ? `<div class="row"><button class="link" data-back>‹ ${esc(monthName(monthKey(D)))}</button><span class="tag good" style="margin-left:auto">${esc(S.editable)}</span></div>` : `<div class="row"><button class="link" data-back>‹ ${esc(monthName(monthKey(D)))}</button><span class="tag mut" style="margin-left:auto">🔒</span></div>`;
 
+  const goodChips = ctx.state.habits.filter((h) => h.active !== false && !h.archived_at).slice(0, 4)
+    .map((h) => ({ id: h.id, icon: h.icon, name: h.name, honey: habitHoney(h, h.default_amount) }));
+  const badChips = ctx.state.badHabits.filter((b) => b.active !== false).slice(0, 2)
+    .map((b) => ({ id: b.id, icon: b.icon, name: b.name, warn: true, bad: true }));
   const chips = ctx.state.seededDemo
     ? demoChipsHTML(ctx, 'history')
-    : chipsHTML(ctx, ctx.state.habits.filter((h) => h.active !== false).slice(0, 5).map((h) => ({ id: h.id, icon: h.icon, name: h.name, honey: h.honey_flat != null ? h.honey_flat : 1 })));
+    : chipsHTML(ctx, [...goodChips, ...badChips].slice(0, 5), { more: true });
 
   const wdName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(`${D}T12:00:00`).getDay()];
   const editableBox = editable
@@ -125,35 +151,69 @@ function renderDay(ctx, root) {
        <div class="foot">${esc(S.backdated)}</div>`
     : `<div class="card tight" style="opacity:.62"><div class="ghead">${esc(S.lockedTag(fmtDate(D).toUpperCase()))}</div><div class="sub" style="margin-top:6px">${esc(S.lockedLine)}</div></div>`;
 
-  const lockedHint = ctx.state.seededDemo
-    ? `<div class="card tight" style="opacity:.62"><div class="ghead">WED 16 DEC · LOCKED 🔒</div><div class="sub" style="margin-top:6px">${esc(S.lockedLine)}</div></div>`
-    : '';
-
   const body = `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">
     ${header}
     <div class="card tight"><div class="ghead">${esc(fmtDate(D).toUpperCase())} · ${honey} HONEY</div>${rows || `<div class="sub" style="margin-top:6px">No logs this day.</div>`}</div>
     ${editableBox}
-    ${lockedHint}
   </div>`;
   root.innerHTML = tabPage(ctx, 'history', { date: S.historyDay, title: fmtDate(D), honey }, body);
 
   root.querySelector('[data-back]').addEventListener('click', () => { dayView = null; ctx.refresh(); });
-  root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async (e) => {
+  root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
-    const ok = await confirmSheet({ title: 'Delete', message: 'Delete this log?', okLabel: 'Delete', cancelLabel: S.no });
-    if (ok) ctx.act.deleteLog(b.getAttribute('data-del'));
+    openLogMenu(ctx, root, b.getAttribute('data-del'));
   }));
-  root.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => ctx.act.logHabit(b.getAttribute('data-chip'), { date: D, time: null, source: 'chip' })));
+  root.querySelectorAll('[data-chip-more]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    chipMenu(ctx, root, b.getAttribute('data-chip-more'));
+  }));
+  root.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-chip');
+    if (b.getAttribute('data-bad') === '1') {
+      const bad = ctx.state.badHabits.find((x) => x.id === id);
+      const over = urgeCountToday(ctx.state.logs, D, bad.id) + 1 > (bad.daily_limit != null ? bad.daily_limit : 1);
+      if (over && dayTypeFor(ctx.state, D) === 'normal') { chipMenu(ctx, root, id); }
+      else ctx.act.logBadHabit(id, { date: D, time: null, source: 'chip' });
+    } else {
+      ctx.act.logHabit(id, { date: D, time: null, source: 'chip' });
+    }
+  }));
   const box = root.querySelector('#day-say');
   const add = root.querySelector('[data-add="day-say"]');
-  const submit = () => {
+  const submit = async () => {
     const text = box.value.trim();
     if (!text) return;
-    const m = matchLog(text, ctx.state.habits, ctx.state.badHabits);
-    if (m.type === 'habit' && m.ref_id) ctx.act.logHabit(m.ref_id, { date: D, amount: m.amount, time: null, source: 'text' });
-    else if (m.type === 'bad_habit' && m.ref_id) ctx.act.logBadHabit(m.ref_id, { date: D, time: null, source: 'text' });
-    else ctx.act.logNote(text, D);
+    // Route through the shared parse path (AI + local matcher) so multi-item and
+    // Hinglish text logs every entry, backdated to this day (§5.13 / §8.6).
+    const input = {
+      text, language: ctx.state.settings.language || 'English', now: formatTime(minutesSinceMidnight(now)),
+      mode: getMode(ctx.state, now, dayContextFromLogs(ctx.state.logs, D)),
+      day_type: dayTypeFor(ctx.state, D), habits: ctx.state.habits, bad_habits: ctx.state.badHabits,
+      tasks: ctx.state.tasks, date: D, yesterdayDate: D === hiveDateStr(now) ? addDaysStr(D, -1) : null,
+    };
+    const res = await ai.parseLog(input, ctx.state.settings);
+    for (const e of res.entries) {
+      const date = e.date || D;
+      if (e.type === 'habit' && e.ref_id) ctx.act.logHabit(e.ref_id, { amount: e.amount, date, time: e.time || null, source: 'text' });
+      else if (e.type === 'bad_habit' && e.ref_id) ctx.act.logBadHabit(e.ref_id, { amount: e.amount, date, time: e.time || null, source: 'text' });
+      else if (e.type === 'wake_time') { if (e.time) ctx.act.logWake(e.time, date); else ctx.act.logNote(text, date); }
+      else if (e.type === 'sleep_time') { if (e.time) ctx.act.logSleep(e.time, date); else ctx.act.logNote(text, date); }
+      else if (e.type === 'mood') ctx.act.logMood(e.mood || res.mood || 'ok', date);
+      else ctx.act.logNote(e.new_item_name || text, date);
+    }
+    for (const p of res.proposals || []) {
+      if (p.existing) {
+        const habit = ctx.state.habits.find((h) => h.name.toLowerCase() === String(p.name).toLowerCase());
+        const bad = ctx.state.badHabits.find((h) => h.name.toLowerCase() === String(p.name).toLowerCase());
+        if (habit) ctx.act.logHabit(habit.id, { amount: habit.default_amount, date: p.date || D, time: null, source: 'text' });
+        else if (bad) ctx.act.logBadHabit(bad.id, { amount: 1, date: p.date || D, time: null, source: 'text' });
+        else ctx.act.logNote(p.name, p.date || D);
+      } else {
+        ctx.act.logNote(p.name, p.date || D);
+      }
+    }
     box.value = '';
+    ctx.refresh();
   };
   add?.addEventListener('click', submit);
   box?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -237,13 +297,16 @@ function blockSheet(ctx, root, date) {
     host.querySelector('[data-daytype-row]').style.display = whole ? '' : 'none';
   }));
 
+  let emojiTouched = false;
   host.querySelectorAll('[data-blk-emoji]').forEach((b) => b.addEventListener('click', () => {
     emoji = b.getAttribute('data-blk-emoji');
+    emojiTouched = true;
     host.querySelectorAll('.blk-emoji').forEach((x) => x.classList.toggle('sel', x.getAttribute('data-blk-emoji') === emoji));
     host.querySelector('#blk-emoji').value = emoji;
   }));
-  host.querySelector('#blk-emoji').addEventListener('input', (e) => { emoji = e.target.value.trim() || '📅'; });
+  host.querySelector('#blk-emoji').addEventListener('input', (e) => { emoji = e.target.value.trim() || '📅'; emojiTouched = true; });
   host.querySelector('#blk-label').addEventListener('input', () => {
+    if (emojiTouched) return; // never overwrite a manually chosen emoji
     const name = host.querySelector('#blk-label').value.trim();
     if (name) {
       const ic = suggestIcon(name);

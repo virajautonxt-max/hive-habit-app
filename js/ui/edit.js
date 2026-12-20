@@ -1,8 +1,21 @@
 // js/ui/edit.js — the edit sheet and icon picker (§5.15).
 
 import { esc, iconHTML } from '../util.js';
-import { suggestIcon, DIRECTION_COLOURS, parseTime, formatTime, hiveDateStr } from '../logic.js';
+import { suggestIcon, DIRECTION_COLOURS, parseTime, formatTime, hiveDateStr, EMOJI_KEYWORDS } from '../logic.js';
 import { tabPage, honeyPillHTML } from './components.js';
+
+const DEFAULT_RECENT = ['🚶', '💧', '💊', '🧘', '🧶', '📖', '📞', '🧹', '☕', '🥡', '📚', '🧴'];
+const ALL_EMOJIS = [...new Set(Object.values(EMOJI_KEYWORDS))];
+
+function searchEmoji(q) {
+  if (!q) return ALL_EMOJIS;
+  const query = q.toLowerCase();
+  const matches = new Set();
+  for (const [kw, emoji] of Object.entries(EMOJI_KEYWORDS)) {
+    if (kw.includes(query)) matches.add(emoji);
+  }
+  return [...matches];
+}
 
 function itemOf(ctx, type, id) {
   const s = ctx.state;
@@ -18,12 +31,13 @@ function itemOf(ctx, type, id) {
 
 function blankOf(type) {
   const ts = new Date().toISOString();
-  if (type === 'habit') return { name: 'New habit', aliases: [], icon: suggestIcon('new'), direction_id: null, unit: null, default_amount: 1, step_amount: 1, honey_per_unit: null, honey_flat: 1, daily_cap: null, weekdays: [], preferred_time: null, slot: 'any', pinned_to_log: false, active: true, created_at: ts, updated_at: ts };
-  if (type === 'bad') return { name: 'New habit', aliases: [], icon: suggestIcon('new'), direction_id: null, daily_limit: 1, penalty_honey: 1, urge_pause_minutes: 10, pinned_to_log: false, active: true, created_at: ts, updated_at: ts };
-  if (type === 'reward') return { name: 'New treat', icon: suggestIcon('treat'), honey_price: 30, is_goal: false, active: true, created_at: ts, updated_at: ts };
-  if (type === 'direction') return { name: 'New direction', icon: suggestIcon('direction'), weekly_target_honey: 15, active: true, created_at: ts, updated_at: ts };
-  if (type === 'goingout') return { name: 'New item', icon: suggestIcon('item'), order: 9, habit_id: null, created_at: ts, updated_at: ts };
-  if (type === 'anchor') return { kind: 'wake', time: '08:00', weekdays: [1, 2, 3, 4, 5], label: null, icon: suggestIcon('wake'), direction_id: null, alarm: true, created_at: ts, updated_at: ts };
+  const blank = { kind: 'emoji', value: '', fallback_letter: '•' };
+  if (type === 'habit') return { name: 'New habit', aliases: [], icon: blank, iconTouched: false, direction_id: null, unit: null, default_amount: 1, step_amount: 1, honey_per_unit: null, honey_flat: 1, daily_cap: null, weekdays: [], preferred_time: null, slot: 'any', pinned_to_log: false, active: true, created_at: ts, updated_at: ts };
+  if (type === 'bad') return { name: 'New habit', aliases: [], icon: blank, iconTouched: false, direction_id: null, daily_limit: 1, penalty_honey: 1, urge_pause_minutes: 10, pinned_to_log: false, active: true, created_at: ts, updated_at: ts };
+  if (type === 'reward') return { name: 'New treat', icon: blank, iconTouched: false, honey_price: 30, is_goal: false, active: true, created_at: ts, updated_at: ts };
+  if (type === 'direction') return { name: 'New direction', icon: blank, iconTouched: false, weekly_target_honey: 15, active: true, created_at: ts, updated_at: ts };
+  if (type === 'goingout') return { name: 'New item', icon: blank, iconTouched: false, order: 9, habit_id: null, created_at: ts, updated_at: ts };
+  if (type === 'anchor') return { kind: 'wake', time: '08:00', weekdays: [1, 2, 3, 4, 5], label: null, icon: blank, iconTouched: false, direction_id: null, alarm: true, created_at: ts, updated_at: ts };
   if (type === 'work') return { start: '09:00', end: '17:00', weekdays: [1, 2, 3, 4, 5], direction_id: null };
   return null;
 }
@@ -36,20 +50,36 @@ function dirSelect(ctx, val) {
   return `<select id="f-direction">${ctx.state.directions.map((d) => `<option value="${esc(d.id)}" ${d.id === val ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>`;
 }
 
+function weekdaysSummary(val) {
+  const days = new Set(val || []);
+  if ([0, 1, 2, 3, 4, 5, 6].every((d) => days.has(d))) return 'Every day';
+  if ([1, 2, 3, 4, 5].every((d) => days.has(d)) && ![0, 6].some((d) => days.has(d))) return 'Mon–Fri';
+  if (!days.size) return 'No days';
+  const labels = { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' };
+  return [1, 2, 3, 4, 5, 6, 0].filter((d) => days.has(d)).map((d) => labels[d]).join(', ');
+}
+
 function weekdaysInput(val) {
-  // Monday-first, matching the mockup (M T W T F S S).
+  // Monday-first, matching the mockup (M T W T F S S). Active days are filled
+  // amber; inactive ones stay outlined, and a text summary updates on each tap.
+  // All seven sit on one 32px row so the seventh never wraps onto its own line.
   const order = [1, 2, 3, 4, 5, 6, 0];
   const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-  return `<div class="chips" id="f-weekdays">${order.map((wd, i) => `<button class="pill" data-wd="${wd}" style="${(val || []).includes(wd) ? '' : 'opacity:.45'}">${labels[i]}</button>`).join('')}</div>`;
+  const active = new Set(val || []);
+  const summary = weekdaysSummary(val);
+  return `<div class="wdrow" id="f-weekdays">${order.map((wd, i) => `<button class="wdday ${active.has(wd) ? 'on' : 'off'}" data-wd="${wd}">${labels[i]}</button>`).join('')}</div><div class="mut" id="wd-summary" style="font-size:12px;margin-top:4px">${esc(summary)}</div>`;
 }
 
 function iconPicker(ctx, item, onPick, parent) {
   const host = document.createElement('div');
-  const recent = ctx.state.recentIcons || ['🚶', '💧', '💊', '🧘', '🧶', '📖', '📞', '🧹', '☕', '🥡', '📚', '🧴'];
+  const recent = ctx.state.recentIcons && ctx.state.recentIcons.length ? ctx.state.recentIcons : DEFAULT_RECENT;
   host.innerHTML = `<div class="scrim"></div><div class="sheet">
     <div class="sheeth"><span class="sh-title">${esc(ctx.S.iconPicker)}</span><button class="close" data-close>✕</button></div>
     <div class="saybox" style="padding:6px 10px"><input class="field" id="emoji-search" placeholder="${esc(ctx.S.searchEmoji)}"><span class="add">🔍</span></div>
-    <div class="pickergrid" id="emoji-grid">${recent.map((e) => `<button class="e" data-emoji="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+    <div class="ghead" style="margin-top:10px">${esc(ctx.S.recentIconsLabel)}</div>
+    <div class="pickergrid" id="emoji-recent">${recent.map((e) => `<button class="e" data-emoji="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+    <div class="ghead" style="margin-top:10px">${esc(ctx.S.allEmoji)}</div>
+    <div class="pickergrid" id="emoji-grid">${ALL_EMOJIS.map((e) => `<button class="e" data-emoji="${esc(e)}">${esc(e)}</button>`).join('')}</div>
     <div class="row" style="margin-top:8px;gap:8px"><button class="pill add" id="upload" style="flex:1;justify-content:center">🖼 ${esc(ctx.S.myImages)}</button></div>
     <input type="file" id="file" accept="image/*" style="display:none">
   </div>`;
@@ -59,19 +89,21 @@ function iconPicker(ctx, item, onPick, parent) {
   host.querySelector('.scrim').addEventListener('click', () => host.remove());
   host.querySelectorAll('[data-emoji]').forEach((b) => b.addEventListener('click', () => {
     item.icon = { kind: 'emoji', value: b.getAttribute('data-emoji'), fallback_letter: (item.name[0] || '•').toUpperCase() };
+    item.iconTouched = true;
     onPick();
     host.remove();
   }));
   host.querySelector('#emoji-search').addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase();
-    host.querySelectorAll('[data-emoji]').forEach((b) => { b.style.display = b.getAttribute('data-emoji').toLowerCase().includes(q) ? '' : 'none'; });
+    const q = e.target.value.trim().toLowerCase();
+    const set = new Set(q ? searchEmoji(q) : ALL_EMOJIS);
+    host.querySelectorAll('#emoji-grid .e').forEach((b) => { b.style.display = set.has(b.getAttribute('data-emoji')) ? '' : 'none'; });
   });
   host.querySelector('#upload').addEventListener('click', () => host.querySelector('#file').click());
   host.querySelector('#file').addEventListener('change', (e) => {
     const f = e.target.files[0];
     if (!f) return;
     const r = new FileReader();
-    r.onload = () => { item.icon = { kind: 'image', value: r.result, fallback_letter: (item.name[0] || '•').toUpperCase() }; onPick(); host.remove(); };
+    r.onload = () => { item.icon = { kind: 'image', value: r.result, fallback_letter: (item.name[0] || '•').toUpperCase() }; item.iconTouched = true; onPick(); host.remove(); };
     r.readAsDataURL(f);
   });
 }
@@ -87,9 +119,9 @@ function sheetFields(ctx, type, item) {
       field(S.icon, `<span class="val-inline">${iconHTML(item.icon)} <button class="link" data-icon>${esc(S.change)}</button></span>`),
       field(S.direction, dirSelect(ctx, item.direction_id)),
       field(S.unit, `<select id="f-unit">${unitOpts.map(([v, l]) => `<option value="${v}" ${item.unit === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`),
-      field(S.defaultStep, `<input type="number" id="f-default" value="${item.default_amount}" style="width:70px"> <span class="mut">·</span> <input type="number" id="f-step" value="${item.step_amount}" style="width:70px">`),
+      field(S.defaultStep, `<input type="number" id="f-default" value="${item.default_amount}" style="width:70px"><span class="mut">${item.unit === 'minutes' ? 'min' : '×'}</span> <span class="mut">· step</span> <input type="number" id="f-step" value="${item.step_amount}" style="width:70px"><span class="mut">${item.unit === 'minutes' ? 'min' : '×'}</span>`),
       field(S.honey, `<input type="number" id="f-honey" value="${honey}" style="width:80px"><span class="mut" style="font-size:12px">${item.unit === 'minutes' ? `per ${item.default_amount || 1} min` : 'per log'}</span>`),
-      field(S.dailyCap, `<input type="number" id="f-cap" value="${item.daily_cap || ''}" style="width:80px">`),
+      field(S.dailyCap, `<input type="number" id="f-cap" value="${item.daily_cap || ''}" style="width:80px"><span class="mut">${item.unit === 'minutes' ? 'logs' : 'times a day'}</span>`),
       field(S.weekdays, weekdaysInput(item.weekdays)),
       field(S.preferredTime, `<input type="time" id="f-time" value="${item.preferred_time || ''}">`),
       field(S.slot, `<select id="f-slot">${['morning', 'day', 'evening', 'any'].map((s) => `<option ${item.slot === s ? 'selected' : ''}>${s}</option>`).join('')}</select>`),
@@ -152,15 +184,21 @@ function sheetFields(ctx, type, item) {
 
 export function open(ctx, root, type, id) {
   const existing = id ? itemOf(ctx, type, id) : null;
-  const item = existing || blankOf(type);
+  // Work on a draft copy so ✕/scrim cancel discards every change; the live item
+  // is only mutated on Save (§5.15).
+  const item = existing
+    ? { ...existing, aliases: [...(existing.aliases || [])], weekdays: [...(existing.weekdays || [])], icon: existing.icon ? { ...existing.icon } : existing.icon }
+    : blankOf(type);
   const isNew = !existing;
   const title = type === 'habit' ? ctx.S.editHabit(item.name) : (existing ? `Edit ${type}` : `Add ${type}`);
   const host = document.createElement('div');
   host.innerHTML = `<div class="scrim"></div><div class="sheet">
     <div class="sheeth"><span class="sh-title">${esc(title)}</span><button class="close" data-close>✕</button></div>
     ${sheetFields(ctx, type, item)}
-    <button class="btn big" style="margin-top:12px" data-save>${esc(ctx.S.saveChanges)}</button>
-    <div class="row" style="margin-top:8px">${!isNew ? `<button class="btn ghost small" data-archive>${esc(ctx.S.archive)}</button>` : ''}<span class="foot" style="margin-left:auto">${esc(ctx.S.deleteOnlyNoLogs)}</span></div>
+    <div class="sheet-foot">
+      <button class="btn big" data-save>${esc(ctx.S.saveChanges)}</button>
+      <div class="row" style="margin-top:8px">${!isNew ? `<button class="btn ghost small" data-archive>${esc(ctx.S.archive)}</button>` : ''}<span class="foot" style="margin-left:auto">${esc(ctx.S.deleteOnlyNoLogs)}</span></div>
+    </div>
   </div>`;
   (root.querySelector('.screen') || root).appendChild(host);
 
@@ -173,19 +211,22 @@ export function open(ctx, root, type, id) {
   host.querySelector('#f-pin')?.addEventListener('click', (e) => { item.pinned_to_log = !item.pinned_to_log; e.target.textContent = item.pinned_to_log ? ctx.S.on : ctx.S.off; });
   host.querySelector('#f-goal')?.addEventListener('click', (e) => { item.is_goal = !item.is_goal; e.target.textContent = item.is_goal ? ctx.S.on : ctx.S.off; });
   host.querySelector('#f-alarm')?.addEventListener('click', (e) => { item.alarm = !item.alarm; e.target.textContent = item.alarm ? ctx.S.on : ctx.S.off; });
-  host.querySelectorAll('#f-weekdays .pill, #f-weekdays button').forEach((b) => b.addEventListener('click', () => {
+  host.querySelectorAll('#f-weekdays button[data-wd]').forEach((b) => b.addEventListener('click', () => {
     const wd = parseInt(b.getAttribute('data-wd'), 10);
     const set = new Set(item.weekdays || []);
     if (set.has(wd)) set.delete(wd); else set.add(wd);
     item.weekdays = [...set];
-    b.style.opacity = set.has(wd) ? '' : '.45';
+    b.classList.toggle('on', set.has(wd));
+    b.classList.toggle('off', !set.has(wd));
+    const sum = host.querySelector('#wd-summary');
+    if (sum) sum.textContent = weekdaysSummary(item.weekdays);
   }));
   host.querySelector('[data-save]').addEventListener('click', () => {
     save(ctx, type, item, isNew);
     host.remove();
   });
   host.querySelector('[data-archive]')?.addEventListener('click', () => {
-    item.archived_at = new Date().toISOString();
+    if (existing) existing.archived_at = new Date().toISOString();
     ctx.save(); ctx.refresh(); host.remove();
   });
 }
@@ -194,7 +235,7 @@ function save(ctx, type, item, isNew) {
   const q = (id) => document.querySelector('#' + id);
   const read = (id) => q(id) ? q(id).value : null;
   if (read('f-name') != null) item.name = read('f-name');
-  if (read('f-aliases')) item.aliases = read('f-aliases').split(',').map((s) => s.trim()).filter(Boolean);
+  if (read('f-aliases') != null) item.aliases = read('f-aliases').split(',').map((s) => s.trim()).filter(Boolean);
   if (type === 'habit') {
     item.direction_id = read('f-direction');
     item.unit = read('f-unit') || null;
@@ -224,8 +265,10 @@ function save(ctx, type, item, isNew) {
   } else if (type === 'work') {
     item.start = read('f-start') || '09:00';
     item.end = read('f-end') || '17:00';
+    item.end_next_day = parseTime(item.end) <= parseTime(item.start);
     item.direction_id = read('f-direction');
   }
+  if (isNew && !item.iconTouched) item.icon = suggestIcon(item.name);
   if (isNew) {
     const id = `${type}_${Date.now()}`;
     item.id = id;
@@ -241,6 +284,9 @@ function save(ctx, type, item, isNew) {
       }
       arr.push(item);
     }
+  } else {
+    const live = itemOf(ctx, type, item.id);
+    if (live) Object.assign(live, item);
   }
   if (item.icon && item.icon.value) {
     const rec = ctx.state.recentIcons || [];
@@ -280,16 +326,16 @@ function renderDemo(ctx, root) {
   const host = document.createElement('div');
   host.innerHTML = `<div class="scrim"></div><div class="sheet">
     <div class="sheeth"><span class="sh-title">Edit habit · Walk</span><button class="close" data-close>✕</button></div>
-    <div class="fieldrow"><label>${esc(S.name)}</label><span class="val">Walk</span></div>
-    <div class="fieldrow"><label>${esc(S.aliases)}</label><span class="val sub">walking, stroll</span></div>
+    <div class="fieldrow"><label>${esc(S.name)}</label><span class="val">Walk <button class="link">${esc(S.change)}</button></span></div>
+    <div class="fieldrow"><label>${esc(S.aliases)}</label><span class="val sub">walking, stroll <button class="link">${esc(S.change)}</button></span></div>
     <div class="fieldrow"><label>${esc(S.icon)}</label><span class="val">🚶 <button class="link">${esc(S.change)}</button></span></div>
     <div class="fieldrow"><label>${esc(S.direction)}</label><span class="val"><span style="width:10px;height:10px;border-radius:50%;background:var(--green);display:inline-block"></span> Health ▾</span></div>
     <div class="fieldrow"><label>${esc(S.unit)}</label><span class="val">minutes ▾</span></div>
-    <div class="fieldrow"><label>${esc(S.defaultStep)}</label><span class="val">20 · 5</span></div>
+    <div class="fieldrow"><label>${esc(S.defaultStep)}</label><span class="val">20 min (adjusts in 5-min steps)</span></div>
     <div class="fieldrow"><label>${esc(S.honey)}</label><span class="val">+2 per 20 min</span></div>
-    <div class="fieldrow"><label>${esc(S.dailyCap)}</label><span class="val">3</span></div>
-    <div class="fieldrow"><label>${esc(S.weekdays)}</label><span class="val"><span class="pill">M</span><span class="pill">T</span><span class="pill">W</span><span class="pill">T</span><span class="pill">F</span><span class="pill" style="opacity:.45">S</span><span class="pill" style="opacity:.45">S</span></span></div>
-    <div class="fieldrow"><label>${esc(S.preferredTime)}</label><span class="val">07:15</span></div>
+    <div class="fieldrow"><label>${esc(S.dailyCap)}</label><span class="val">3 times a day</span></div>
+    <div class="fieldrow"><label>${esc(S.weekdays)}</label><span class="val"><span class="pill wd on">M</span><span class="pill wd on">T</span><span class="pill wd on">W</span><span class="pill wd on">T</span><span class="pill wd on">F</span><span class="pill wd off">S</span><span class="pill wd off">S</span></span></div>
+    <div class="fieldrow"><label>${esc(S.preferredTime)}</label><span class="val">07:15 ▾</span></div>
     <div class="fieldrow"><label>${esc(S.slot)}</label><span class="val">Morning ▾</span></div>
     <div class="fieldrow"><label>${esc(S.pinToLog)}</label><span class="val" style="text-align:right"><span class="pill" style="background:var(--honey);color:#4A3208;border:none;font-weight:700;min-height:0;padding:5px 12px">${esc(S.on)}</span></span></div>
     <div class="card tight" style="margin-top:10px;border:1px dashed var(--honey-d)">
@@ -298,8 +344,10 @@ function renderDemo(ctx, root) {
       <div class="pickergrid">${recent.map((e, i) => `<button class="e ${i === 0 ? 'sel' : ''}" data-emoji="${esc(e)}">${esc(e)}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px;gap:8px"><span class="pill add" style="flex:1;justify-content:center">🖼 ${esc(S.myImages)}</span></div>
     </div>
-    <button class="btn big" style="margin-top:12px" data-save>${esc(S.saveChanges)}</button>
-    <div class="row" style="margin-top:8px"><button class="btn ghost small" data-archive>${esc(S.archive)}</button><span class="foot" style="margin-left:auto">${esc(S.deleteOnlyNoLogs)}</span></div>
+    <div class="sheet-foot">
+      <button class="btn big" data-save>${esc(S.saveChanges)}</button>
+      <div class="row" style="margin-top:8px"><button class="btn ghost small" data-archive>${esc(S.archive)}</button><span class="foot" style="margin-left:auto">${esc(S.deleteOnlyNoLogs)}</span></div>
+    </div>
   </div>`;
   (root.querySelector('.screen') || root).appendChild(host);
   host.querySelector('[data-close]').addEventListener('click', () => ctx.refresh());

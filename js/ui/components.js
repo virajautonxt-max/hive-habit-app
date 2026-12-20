@@ -1,7 +1,7 @@
 // js/ui/components.js — shared chrome and small building blocks.
 
 import { iconHTML as ic, esc } from '../util.js';
-import { combFill, directionWeeklyHoney, weekStartStr, hiveDateStr, directionProgress } from '../logic.js';
+import { combFill, directionWeeklyHoney, weekStartStr, hiveDateStr, directionProgress, habitHoney } from '../logic.js';
 
 export { ic as iconHTML };
 
@@ -75,7 +75,7 @@ export function combStrip(ctx) {
   const cells = ctx.state.seededDemo
     ? [3, 2, 1, 1]
     : dirs.map((d) => {
-        const honey = directionWeeklyHoney(state.logs, d.id, week);
+        const honey = directionWeeklyHoney(state.logs, d.id, week, state);
         return combFill(directionProgress(honey, d.weekly_target_honey)).cells;
       });
   const mini = cells.map((c) => minicombHTML(c)).join('');
@@ -95,51 +95,44 @@ export function sayBoxHTML(ctx, { placeholder, value = '', id = 'saybox', withAd
   </div>`;
 }
 
-export function chipsHTML(ctx, items) {
+export function chipsHTML(ctx, items, { more = false } = {}) {
   return `<div class="chips">${items.map((c) => `
     <button class="chip ${c.warn ? 'warn' : ''}" data-chip="${esc(c.id || '')}" ${c.bad ? 'data-bad="1"' : ''} ${c.title ? `title="${esc(c.title)}"` : ''}>
-      ${ic(c.icon)}${esc(c.label || c.name)}${c.honey != null ? ` <b>+${esc(c.honey)}</b>` : ''}
+      ${ic(c.icon)}${esc(c.label || c.name)}${c.honey != null ? ` <b>+${esc(c.honey)}</b>` : ''}${more ? `<span class="chip-more" role="button" tabindex="0" data-chip-more="${esc(c.id || '')}" aria-label="${esc(ctx.S.ariaMenu)}">⋯</span>` : ''}
     </button>`).join('')}</div>`;
 }
 
-// The exact chip rows shown in the demo screenshots (?seed=demo).
+// The demo chip rows (?seed=demo). Labels and honey are derived from each
+// habit's own default_amount + honey rule so a chip always promises exactly what
+// a tap logs (§5.7: tap = default amount).
 export function demoChipsHTML(ctx, mode) {
   const h = (n) => ctx.state.habits.find((x) => x.name.toLowerCase() === n.toLowerCase());
   const bad = ctx.state.badHabits.find((b) => b.active !== false);
-  const item = (x, label, honey) => x && { id: x.id, icon: x.icon, label, honey };
+  const item = (x) => x && {
+    id: x.id,
+    icon: x.icon,
+    label: x.unit === 'minutes' ? `${x.name} ${x.default_amount}` : x.name,
+    honey: habitHoney(x, x.default_amount),
+  };
   if (mode === 'morning') {
-    return chipsHTML(ctx, [
-      item(h('Water'), 'Water', 1),
-      item(h('Walk'), 'Walk 15', 2),
-      item(h('Medicine'), 'Medicine', 1),
-    ].filter(Boolean));
+    return chipsHTML(ctx, [item(h('Water')), item(h('Walk')), item(h('Medicine'))].filter(Boolean), { more: true });
   }
   if (mode === 'day') {
-    return chipsHTML(ctx, [
-      item(h('Water'), 'Water', 1),
-      item(h('Quiet time'), 'Quiet time 10', 1),
-      item(h('Knit'), 'Knit', 1),
-    ].filter(Boolean));
+    return chipsHTML(ctx, [item(h('Water')), item(h('Quiet time')), item(h('Knit'))].filter(Boolean), { more: true });
   }
   if (mode === 'log') {
     return chipsHTML(ctx, [
-      item(h('Walk'), 'Walk 15', 2),
-      item(h('Water'), 'Water', 1),
-      item(h('Medicine'), 'Medicine', 1),
-      item(h('Quiet time'), 'Quiet time 10', 1),
-      bad ? { id: bad.id, icon: bad.icon, label: `${bad.name} · 1 a day`, warn: true, bad: true } : null,
-    ].filter(Boolean));
+      item(h('Walk')), item(h('Water')), item(h('Medicine')), item(h('Quiet time')),
+      bad ? { id: bad.id, icon: bad.icon, label: `${bad.name} · ${bad.daily_limit != null ? bad.daily_limit : 1} a day`, warn: true, bad: true } : null,
+    ].filter(Boolean), { more: true });
   }
   if (mode === 'history') {
     return chipsHTML(ctx, [
-      item(h('Water'), 'Water', 1),
-      item(h('Walk'), 'Walk 15', 2),
-      item(h('Medicine'), 'Medicine', 1),
-      item(h('Quiet time'), 'Quiet time 10', 1),
+      item(h('Water')), item(h('Walk')), item(h('Medicine')), item(h('Quiet time')),
       bad ? { id: bad.id, icon: bad.icon, label: bad.name, warn: true, bad: true } : null,
-    ].filter(Boolean));
+    ].filter(Boolean), { more: true });
   }
-  return chipsHTML(ctx, []);
+  return chipsHTML(ctx, [], { more: true });
 }
 
 export function beeHTML(ctx, pose = 'hello', { size = 64, anim = false } = {}) {

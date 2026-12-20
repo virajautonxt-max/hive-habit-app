@@ -5,18 +5,40 @@ import { esc, iconHTML, fmtDate } from '../util.js';
 import {
   hiveDateStr, addDaysStr, weekdayIndex, dayTypeFor, dayTypeEffects, getMode, dayContextFromLogs,
   formatTime, minutesSinceMidnight, parseTime, planForDate, habitHoney, scoringFor,
-  workWindowOn, arrivalOnTime, anchorDateTime, isDayEditable, logsSoFar, suggestIcon,
+  workWindowOn, arrivalOnTime, anchorDateTime, sameDayDateTime, isDayEditable, logsSoFar,
+  suggestIcon, hasWord, splitClauses,
 } from '../logic.js';
 import { tabPage, sayBoxHTML, combStrip, chipsHTML, beeHTML, demoChipsHTML } from './components.js';
 import { bannerHTML, smallWinHTML } from './rough.js';
 import { cardHTML as awayCardHTML } from './away.js';
+import { openLogMenu } from './log.js';
 import * as daytype from './daytype.js';
 import * as ai from '../ai.js';
 import { prompt as promptSheet, confirm as confirmSheet } from './sheet.js';
 
 let headingOutUntil = null;
+let headingOutTotalMins = 30;
 let focus = { running: false, endAt: 0, total: 25 * 60, habitId: null, startedAt: 0 };
 let focusTimer = null;
+// First-open time per hive day, so the wake pre-fill doesn't drift with the clock.
+let firstOpenDay = null;
+let firstOpenMinutes = null;
+
+// Per-day going-out ticks live in memory only (never persisted as item state)
+// and reset when the hive day changes (§5.2 / bug class: per-day input).
+let goChecked = {};
+let goCheckedDay = null;
+function ensureGoChecked(D, ctx) {
+  if (goCheckedDay !== D) {
+    goChecked = {};
+    goCheckedDay = D;
+    // Seed once from any pre-checked demo/imported ticks, then stay in memory.
+    if (ctx && ctx.state._goChecked) {
+      for (const k of Object.keys(ctx.state._goChecked)) if (ctx.state._goChecked[k]) goChecked[k] = true;
+    }
+  }
+  return goChecked;
+}
 
 function todayStr(c) { return hiveDateStr(c.now()); }
 
@@ -68,9 +90,9 @@ function titleFor(mode, dayType, now) {
 
 let ctx_global = null;
 
-function dayChip(ctx, dayType) {
+function dayChip(ctx, dayType, prefix = '') {
   const label = dayType === 'normal' ? ctx.S.normalDay : dayTypeEffects(dayType).label;
-  return `<button class="daychip" data-daychip>${esc(label)} <span class="chev">▾</span></button>`;
+  return `<button class="daychip" data-daychip>${esc(prefix)}${esc(label)} <span class="chev">▾</span></button>`;
 }
 
 function logRow(l, ctx) {
@@ -95,15 +117,18 @@ function logRow(l, ctx) {
   else { icon = { kind: 'emoji', value: '✨' }; name = 'Log'; }
   const delta = l.honey_delta || 0;
   const d = delta > 0 ? `<span class="good">+${delta}</span>` : delta < 0 ? `<span class="bad">${delta}</span>` : '';
-  const late = l.type === 'sleep_time' && l.time && parseTime(l.time) < 240;
+  // Any log after midnight is "late" on the still-open day, except the same
+  // morning's wake/leave/arrival (§6.9).
+  const late = l.time && parseTime(l.time) < 240 && !['wake_time', 'leave', 'arrival'].includes(l.type);
   const subTime = late ? `${l.time} ${ctx.S.late}` : (l.time || 'earlier that day');
   return `<div class="listrow"><span>${iconHTML(icon)}</span><span class="lr-name">${esc(name)}${amt ? ' ' + esc(amt) : ''}<small class="lr-sub">${esc(subTime)}${isDayEditable(l.date, ctx.now()) ? ' · editable' : ''}</small></span>${d}<button class="more-bare" data-log-del="${esc(l.id)}" aria-label="${esc(ctx.S.ariaMenu)}">⋯</button></div>`;
 }
 
 function demoAwayToday(ctx) {
+  const row = (emoji, name, sub, delta) => `<div class="listrow"><span>${emoji}</span><span class="lr-name">${name}<small class="lr-sub">${sub}</small></span><span class="good">+${delta}</span><button class="more-bare" aria-label="${esc(ctx.S.ariaMenu)}">⋯</button></div>`;
   return `<div class="card tight"><div class="ghead">${esc(ctx.S.todaySoFar)}</div>
-    <div class="listrow"><span>💧</span><span class="lr-name">Water ×2<small class="lr-sub">09:00 · 10:30</small></span><span class="good">+2</span></div>
-    <div class="listrow"><span>🧶</span><span class="lr-name">Knit 30 min<small class="lr-sub">10:45</small></span><span class="good">+1</span></div>
+    ${row('💧', 'Water ×2', '09:00 · 10:30', 2)}
+    ${row('🧶', 'Knit 30 min', '10:45', 1)}
   </div>`;
 }
 
@@ -111,7 +136,12 @@ function todaySoFar(ctx, D, now) {
   if (ctx.state.seededDemo && now.getHours() >= 11 && now.getHours() < 17) {
     return demoDayToday(ctx);
   }
-  const logs = logsSoFar(ctx.state.logs, D, now).filter((l) => (l.type === 'habit' || l.type === 'bad_habit' || l.type === 'urge_resisted' || l.type === 'mood' || l.type === 'note' || l.type === 'task_done'));
+  const logs = logsSoFar(ctx.state.logs, D, now).sort((a, b) => {
+    const dm = (t) => { const m = parseTime(t); return m < 240 ? m + 1440 : m; };
+    const am = a.time ? dm(a.time) : 1e9;
+    const bm = b.time ? dm(b.time) : 1e9;
+    return am - bm;
+  });
   if (!logs.length) {
     return `<div class="card tight"><div class="ghead">${esc(ctx.S.todaySoFar)}</div><div class="sub" style="margin-top:6px">${esc(ctx.S.nothingLoggedYet)}</div></div>`;
   }
@@ -122,6 +152,7 @@ function todaySoFar(ctx, D, now) {
 function demoDayToday(ctx) {
   const row = (emoji, name, sub, delta) => `<div class="listrow"><span>${emoji}</span><span class="lr-name">${name}<small class="lr-sub">${sub}</small></span><span class="good">+${delta}</span><button class="more-bare" aria-label="${esc(ctx.S.ariaMenu)}">⋯</button></div>`;
   return `<div class="card tight"><div class="ghead">${esc(ctx.S.todaySoFar)}</div>
+    ${row('☀️', 'Woke up on time', '06:45 · editable', 2)}
     ${row('🚶', 'Walk 20 min', '07:15 · editable', 2)}
     ${row('💊', 'Medicine', '08:00 · editable', 1)}
     ${row('💧', 'Water ×3', '09:00 · 11:30 · 13:00', 3)}
@@ -130,7 +161,10 @@ function demoDayToday(ctx) {
 
 function upNext(ctx, D, now, mode) {
   const plans = planForDate(ctx.state.plans, D).filter((p) => p.status === 'planned');
-  const next = plans.find((p) => !p.time || anchorDateTime(D, parseTime(p.time)) >= now) || plans[0];
+  // The next timed pill, or — when everything is already in the past — the
+  // most recently passed one, never the earliest (§5.1 / §5.4).
+  const timed = plans.filter((p) => p.time);
+  const next = plans.find((p) => !p.time || anchorDateTime(D, parseTime(p.time)) >= now) || timed[timed.length - 1] || plans[plans.length - 1];
   if (!next) return '';
   const time = next.time ? anchorDateTime(D, parseTime(next.time)) : null;
   const mins = time ? Math.max(0, Math.round((time - now) / 60000)) : null;
@@ -160,28 +194,43 @@ function buzzChips(ctx, mode) {
   return chipsHTML(ctx, top.map((h) => ({ id: h.id, icon: h.icon, name: h.name, honey: habitHoney(h, h.default_amount) })));
 }
 
+// One shared helper for the wake button label and its late-wake hint, used by
+// both the first render and the time-input listener so the two can't diverge.
+function wakeButtonInfo(ctx, anchor, timeStr) {
+  const sc = scoringFor(ctx.state);
+  const onTime = anchor ? parseTime(timeStr) <= parseTime(anchor.time) + 30 : false;
+  const label = onTime ? ctx.S.acceptPlus(sc.wake_on_time_bonus) : ctx.S.acceptPlain;
+  const hint = (anchor && !onTime) ? ctx.S.wakeLateHint(anchor.time) : '';
+  return { onTime, label, hint };
+}
+
 function wakeCard(ctx, D, now) {
   const state = ctx.state;
   if (logsSoFar(state.logs, D, now).some((l) => l.type === 'wake_time')) return '';
   const wd = weekdayIndex(D);
   const anchor = state.anchors.find((a) => a.kind === 'wake' && (a.weekdays || []).includes(wd));
-  const nowTime = formatTime(minutesSinceMidnight(now));
-  const prefill = anchor ? (parseTime(anchor.time) < parseTime(nowTime) ? anchor.time : nowTime) : nowTime;
-  const sc = scoringFor(state);
-  const onTime = anchor ? parseTime(prefill) <= parseTime(anchor.time) + 30 : false;
-  const btn = onTime ? ctx.S.acceptPlus(sc.wake_on_time_bonus) : ctx.S.acceptPlain;
+  // Fixed at the earlier of the wake anchor and the app's first open of the day,
+  // never the current clock on a later reopen (§5.1).
+  const firstMin = firstOpenMinutes != null ? firstOpenMinutes : minutesSinceMidnight(now);
+  const anchorMin = anchor ? parseTime(anchor.time) : null;
+  const prefill = formatTime(anchorMin != null ? Math.min(anchorMin, firstMin) : firstMin);
+  const info = wakeButtonInfo(ctx, anchor, prefill);
   return `<div class="card">
     <div class="row"><span>☀️</span>
       <div style="flex:1"><b>${esc(ctx.S.wokeUpAt(prefill))}</b><div class="mut" style="font-size:12px">${esc(ctx.S.wakeHint)}</div></div>
-      <button class="btn xs" data-wake>${esc(btn)}</button>
+      <button class="btn xs" data-wake>${esc(info.label)}</button>
     </div>
     <input type="time" id="wake-time" value="${esc(prefill)}" style="margin-top:8px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 10px">
+    ${info.hint ? `<div class="mut" data-wake-hint style="font-size:12px;margin-top:6px">${esc(info.hint)}</div>` : ''}
   </div>`;
 }
 
 function yesterdayCard(ctx, D) {
   const y = addDaysStr(D, -1);
   if (!isDayEditable(y, ctx.now())) return '';
+  // Only flag yesterday when it is genuinely empty (or an explicit "forgot"
+  // signal is set) — a fully logged yesterday isn't open every morning.
+  if (ctx.state.logs.some((l) => l.date === y)) return '';
   const wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(`${y}T12:00:00`).getDay()];
   return `<div class="card tight"><div class="ghead">${esc(ctx.S.yesterday)}</div><div class="sub" style="color:var(--ink);margin-top:6px">${esc(ctx.S.yesterdayOpen)} <button class="link" data-open-day="${y}">${esc(ctx.S.openDay(wd))} ▸</button></div></div>`;
 }
@@ -189,9 +238,21 @@ function yesterdayCard(ctx, D) {
 function leaveCard(ctx, D, now) {
   const wd = weekdayIndex(D);
   const anchor = ctx.state.anchors.find((a) => a.kind === 'leave' && (a.weekdays || []).includes(wd));
-  const leaveBy = anchor ? anchorDateTime(D, parseTime(anchor.time)) : new Date(now.getTime() + 30 * 60000);
+  let leaveBy;
+  let totalMins = 60;
+  if (headingOutUntil && now.getTime() < headingOutUntil) {
+    // Heading out override: the countdown reflects the duration the user chose.
+    leaveBy = new Date(headingOutUntil);
+    totalMins = headingOutTotalMins || 30;
+  } else if (anchor) {
+    leaveBy = sameDayDateTime(D, parseTime(anchor.time));
+    totalMins = 60;
+  } else {
+    leaveBy = new Date(now.getTime() + 30 * 60000);
+    totalMins = 30;
+  }
   const mins = Math.max(0, Math.round((leaveBy - now) / 60000));
-  const pct = Math.max(4, Math.min(100, Math.round((mins / 60) * 100)));
+  const pct = Math.max(4, Math.min(100, Math.round((mins / totalMins) * 100)));
   return `<div class="card" style="border:1.5px solid var(--honey)">
     <div class="row"><span style="font-size:20px">⏰</span>
       <div style="flex:1"><b style="font-size:17px;font-family:Outfit,sans-serif">${esc(ctx.S.leaveBy(formatTime(minutesSinceMidnight(leaveBy))))}</b><div class="mut" style="font-size:12px">${esc(ctx.S.leaveIn(mins, formatTime(minutesSinceMidnight(leaveBy))))}</div></div>
@@ -205,8 +266,8 @@ function goingOutList(ctx, D) {
   const items = ctx.state.goingOut.slice().sort((a, b) => a.order - b.order);
   const rows = items.map((it) => {
     const linkedDone = it.habit_id && ctx.state.logs.some((l) => l.date === D && l.ref_id === it.habit_id);
-    const checked = ctx.state._goChecked && ctx.state._goChecked[it.id];
-    const on = checked || linkedDone;
+    const ck = ensureGoChecked(D, ctx);
+    const on = ck[it.id] || linkedDone;
     return `<button class="row" data-go="${esc(it.id)}" style="font-size:14px;background:none;border:none;width:100%;padding:6px 0;text-align:left"><span class="tag ${on ? 'good' : 'mut'}">${on ? '✓' : '○'}</span><span>${esc(it.name)}</span></button>`;
   }).join('');
   const add = items.length < 6 ? `<button class="link" data-go-add>+ add</button>` : '';
@@ -261,6 +322,10 @@ function focusCard(ctx) {
 function demoEveningBody(ctx, D, now) {
   const S = ctx.S;
   const tomorrow = addDaysStr(D, 1);
+  const tType = dayTypeFor(ctx.state, tomorrow);
+  const tLabel = tType === 'normal' ? 'Normal' : dayTypeEffects(tType).label;
+  const bedAnchor = ctx.state.anchors.find((a) => a.kind === 'bed');
+  const wind = formatTime(parseTime((bedAnchor && bedAnchor.time) || '22:30') - 30);
   return `
     <div class="sub">${esc(S.planIntro)}</div>
     <div class="plan">
@@ -279,13 +344,13 @@ function demoEveningBody(ctx, D, now) {
         <button class="pill">🧘 quiet time 20:00 <span class="more">⋯</span></button>
         <button class="pill">😴 bed 22:30 <span class="more">⋯</span></button>
       </div>
-      <div class="pday">${esc(S.tomorrowIs)} <button class="link" data-tomorrow-type><b style="color:var(--ink)">Normal ▾</b></button></div>
+      <div class="pday">${esc(S.tomorrowScope)} <button class="link" data-tomorrow-type><b style="color:var(--ink)">${esc(tLabel)} ▾</b></button></div>
     </div>
     <div class="card tight">
       <div class="ghead">${esc(S.thisEvening)}</div>
       <div class="chips" style="margin-top:7px">
         <button class="pill done" data-evening="demo_read">✓ 📖 read</button>
-        <button class="pill">🌙 wind-down 21:45</button>
+        <button class="pill">🌙 wind-down ${esc(wind)}</button>
       </div>
     </div>
     <button class="btn big" data-accept-tomorrow>${esc(S.acceptTomorrow)}</button>
@@ -311,19 +376,22 @@ function eveningBody(ctx, D, now) {
   }).join('');
 
   const dayTypeLabel = tdayType === 'normal' ? 'Normal' : dayTypeEffects(tdayType).label;
+  const hasPills = today.length + tmr.length > 0;
+  const late = minutesSinceMidnight(now) < 240;
+  const todayRowLabel = `${late ? S.tonight : S.todayPlan} · ${esc(fmtDate(D).toUpperCase())}`;
   return `
     <div class="sub">${esc(S.planIntro)}</div>
     <div class="plan">
       <div class="planh">📋 ${esc(S.planHead)}<button class="pladd" data-aiadd>${esc(S.addAI)}</button></div>
-      <div class="pday">${esc(S.todayPlan)} · ${esc(fmtDate(D).toUpperCase())}</div>
-      <div class="prow">${todayPills || `<span class="pill add" data-add-today>${esc(S.addLabel)}</span>`}<button class="pill add" data-add-today>${esc(S.addLabel)}</button></div>
+      <div class="pday">${todayRowLabel}</div>
+      <div class="prow">${todayPills || `<span class="pill add" data-add-today>${esc(S.addItem)}</span>`}<button class="pill add" data-add-today>${esc(S.addItem)}</button></div>
       <div class="pday">${esc(S.tomorrowPlan)} · ${esc(fmtDate(tomorrow).toUpperCase())}</div>
-      <div class="prow">${tmrPills || `<span class="pill add" data-add-tomorrow>${esc(S.addLabel)}</span>`}<button class="pill add" data-add-tomorrow>${esc(S.addLabel)}</button></div>
-      <div class="pday">${esc(S.tomorrowIs)} <button class="link" data-tomorrow-type><b style="color:var(--ink)">${esc(dayTypeLabel)} ▾</b></button></div>
+      <div class="prow">${tmrPills || `<span class="pill add" data-add-tomorrow>${esc(S.addItem)}</span>`}<button class="pill add" data-add-tomorrow>${esc(S.addItem)}</button></div>
+      <div class="pday">${esc(S.tomorrowScope)} <button class="link" data-tomorrow-type><b style="color:var(--ink)">${esc(dayTypeLabel)} ▾</b></button></div>
     </div>
     ${eveningHabits.length ? `<div class="card tight"><div class="ghead">${esc(S.thisEvening)}</div><div class="chips" style="margin-top:7px">${eveningPills}</div></div>` : ''}
     <button class="btn big" data-accept-tomorrow>${esc(S.acceptTomorrow)}</button>
-    <button class="btn ghost small" data-tweak>${esc(S.tweakPill)}</button>
+    ${hasPills ? `<button class="btn ghost small" data-tweak>${esc(S.tweakPill)}</button>` : ''}
     <div class="foot">${esc(S.noMagicPhrases)}</div>`;
 }
 
@@ -335,16 +403,16 @@ function bedtimeBody(ctx, D, now) {
     ? 'walk 07:15 · water · quiet time 20:00 · bed 22:30.'
     : (tmr.length ? tmr.map((p) => `${(p.title || '').toLowerCase()}${p.time ? ' ' + p.time : ''}`).join(' · ') + '.' : '');
   const bedAnchor = ctx.state.anchors.find((a) => a.kind === 'bed');
-  // After midnight the still-open day means going to bed "late": offer the real
-  // time (02:06) rather than the anchor or a calendar-capped 23:59 (bug 14).
+  // "Going to bed now?" logs the real time at every hour; the anchor is only the
+  // planned wind-down (bed − 30 min), never the logged value (§5.6).
   const late = minutesSinceMidnight(now) < 240;
-  const bedTime = late ? formatTime(minutesSinceMidnight(now)) : (bedAnchor ? bedAnchor.time : formatTime(minutesSinceMidnight(now)));
-  const windTime = ctx.state.seededDemo ? '21:45' : formatTime(parseTime(bedTime) - 30);
+  const bedTime = formatTime(minutesSinceMidnight(now));
+  const windTime = bedAnchor ? formatTime(parseTime(bedAnchor.time) - 30) : formatTime(parseTime(bedTime) - 30);
   return `
     <div style="text-align:center;margin-top:6px">${beeHTML(ctx, 'sleep', { size: 96 })}</div>
     <div class="card"><div class="row"><div style="flex:1"><b style="font-size:17px;font-family:Outfit,sans-serif">${esc(S.goingToBed)}</b><div class="mut" style="font-size:12px">${esc(S.windDownFired(windTime))}</div></div></div>
       <button class="btn big" style="margin-top:10px;width:100%" data-bed data-bed-time="${esc(bedTime)}" data-bed-late="${late ? '1' : '0'}">${esc(S.yesLog(bedTime))}${late ? ' ' + esc(S.late) : ''}</button>
-      <div class="foot" style="text-align:center;margin-top:7px"><button class="link" data-bed-change>${esc(S.changeTime)}</button></div>
+      <button class="btn ghost" style="margin-top:12px;width:100%" data-bed-change>${esc(S.changeTime)}</button>
     </div>
     <div class="card tight"><div class="ghead">${esc(S.tomorrow)}</div><div class="sub" style="color:var(--ink);margin-top:6px">${esc(line)}</div></div>`;
 }
@@ -371,8 +439,13 @@ function buildBody(ctx, mode, D, now, opts) {
     parts.push(`<span class="mode">🧳 ${esc(ctx.S.awayTag)}</span>`);
     parts.push(awayCardHTML(ctx));
     parts.push(ctx.state.seededDemo ? demoAwayToday(ctx) : todaySoFar(ctx, D, now));
+    // The calm Away card sits above the normal content, which still includes
+    // the quick-log chips and the say box (§5.10).
+    parts.push(buzzChips(ctx, 'day'));
     parts.push(sayBoxHTML(ctx, { placeholder: 'Log anything — “a quiet walk”', id: 'buzz-say', addButton: true }));
     parts.push(`<div class="foot" style="text-align:center">${esc(ctx.S.awayFoot)}</div>`);
+    // Away turns off alarms/pings except the bedtime card on open (§5.10).
+    if (mode === 'bedtime') parts.push(bedtimeBody(ctx, D, now));
     return parts.join('');
   } else {
     parts.push(modeTag(mode, ctx, now, workWindowOn(ctx.state.workWindow, weekdayIndex(D)) || { start: '09:00', end: '17:00' }));
@@ -387,7 +460,7 @@ function buildBody(ctx, mode, D, now, opts) {
     if (ctx.state.seededDemo) {
       parts.push(`<div class="sub" style="color:var(--honey-d);font-weight:600">✦ read 10 min · suggested <button class="link" style="color:var(--good)">✓</button> <button class="link" style="color:var(--mut)">×</button></div>`);
     }
-    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.whatDidYouDo, id: 'buzz-say' }));
+    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.whatDidYouDo, id: 'buzz-say', addButton: true }));
     parts.push(buzzChips(ctx, mode));
     parts.push(`<button class="chip" style="align-self:flex-start" data-heading>🚪 ${esc(ctx.S.headingOut)}</button>`);
     parts.push(combStrip(ctx));
@@ -395,13 +468,12 @@ function buildBody(ctx, mode, D, now, opts) {
     parts.push(leaveCard(ctx, D, now));
     parts.push(goingOutList(ctx, D));
     parts.push(`<button class="btn big" data-out>${esc(ctx.S.imOut)}</button>`);
-    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.sayWhatsLeft, id: 'leave-say' }));
+    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.sayWhatsLeft, id: 'leave-say', addButton: true }));
   } else if (mode === 'work') {
     parts.push(workCard(ctx, D, now));
     parts.push(workBuckets(ctx, D, now));
     parts.push(focusCard(ctx));
-    parts.push(sayBoxHTML(ctx, { placeholder: '“send invoice, reply to email…”', id: 'work-say' }));
-    parts.push(`<div class="foot">${esc(ctx.S.oneBoxSorts)}</div>`);
+    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.oneBoxSorts, id: 'work-say', addButton: true }));
     parts.push(`<button class="btn ghost small" style="align-self:flex-start" data-leave-work>${esc(ctx.S.leaveWorkMode)}</button>`);
   } else if (mode === 'evening') {
     parts.push(eveningBody(ctx, D, now));
@@ -412,7 +484,7 @@ function buildBody(ctx, mode, D, now, opts) {
     parts.push(`<div class="row" style="gap:12px">${beeHTML(ctx, 'hello', { size: 64 })}<div class="sub" style="flex:1">${esc(ctx.S.dayMiddle)}</div></div>`);
     parts.push(todaySoFar(ctx, D, now));
     parts.push(upNext(ctx, D, now, mode));
-    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.whatDidYouDo, id: 'buzz-say' }));
+    parts.push(sayBoxHTML(ctx, { placeholder: ctx.S.whatDidYouDo, id: 'buzz-say', addButton: true }));
     parts.push(buzzChips(ctx, mode));
     parts.push(`<button class="chip" style="align-self:flex-start" data-heading>🚪 ${esc(ctx.S.headingOut)}</button>`);
     parts.push(combStrip(ctx));
@@ -436,18 +508,20 @@ export function render(ctx, root, opts = {}) {
   const now = ctx.now();
   const D = todayStr(ctx);
   ctx.today = D;
+  if (firstOpenDay !== D) { firstOpenDay = D; firstOpenMinutes = minutesSinceMidnight(now); }
   const dayCtx = dayContextFromLogs(logsSoFar(ctx.state.logs, D, now), D);
   const mode = opts.mode || getMode(ctx.state, now, { ...dayCtx, headingOutUntil });
   const dayType = dayTypeFor(ctx.state, D);
   const title = titleFor(mode, dayType, now);
   const date = opts.summaryOnly ? fmtDate(D) : dateLineFor(ctx, mode, dayType, D, now);
+  const chipPrefix = mode === 'evening' ? `${ctx.S.todayScope} ` : '';
   const honey = ctx.state.seededDemo
     ? (dayType === 'away' ? 3 : dayType === 'rough' ? 2 : ctx.act.todayHoney())
     : ctx.act.todayHoney();
 
   const body = opts.summaryOnly && ctx.state.seededDemo
-    ? `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">${dayChip(ctx, dayType)}${modeTag(mode, ctx, now, workWindowOn(ctx.state.workWindow, weekdayIndex(D)) || { start: '09:00', end: '17:00' })}<div class="card tight"><div class="ghead">${esc(ctx.S.todaySoFar)}</div><div class="sub" style="margin-top:6px">Walk +2 · Medicine +1 · Water ×3 +3.</div></div></div>`
-    : `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">${dayChip(ctx, dayType)}${buildBody(ctx, mode, D, now, opts)}</div>`;
+    ? `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">${dayChip(ctx, dayType, chipPrefix)}${modeTag(mode, ctx, now, workWindowOn(ctx.state.workWindow, weekdayIndex(D)) || { start: '09:00', end: '17:00' })}<div class="card tight"><div class="ghead">${esc(ctx.S.todaySoFar)}</div><div class="sub" style="margin-top:6px">Walk +2 · Medicine +1 · Water ×3 +3.</div></div></div>`
+    : `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">${dayChip(ctx, dayType, chipPrefix)}${buildBody(ctx, mode, D, now, opts)}</div>`;
   root.innerHTML = tabPage(ctx, 'buzz', { date, title, honey }, body);
 
   bind(ctx, root, D, now, mode);
@@ -490,19 +564,42 @@ function bind(ctx, root, D, now, mode) {
     if (m == null) return;
     const mins = [10, 20, 30].includes(parseInt(m, 10)) ? parseInt(m, 10) : 10;
     headingOutUntil = new Date(now.getTime() + mins * 60000);
+    headingOutTotalMins = mins;
     ctx.refresh();
   });
   root.querySelector('[data-wake]')?.addEventListener('click', () => {
     const t = root.querySelector('#wake-time')?.value || formatTime(minutesSinceMidnight(now));
     ctx.act.logWake(t);
   });
+  const wakeTimeInput = root.querySelector('#wake-time');
+  const wakeBtn = root.querySelector('[data-wake]');
+  if (wakeTimeInput && wakeBtn) {
+    wakeTimeInput.addEventListener('input', () => {
+      const wd = weekdayIndex(D);
+      const anchor = ctx.state.anchors.find((a) => a.kind === 'wake' && (a.weekdays || []).includes(wd));
+      const info = wakeButtonInfo(ctx, anchor, wakeTimeInput.value);
+      wakeBtn.textContent = info.label;
+      let hintEl = root.querySelector('[data-wake-hint]');
+      if (info.hint) {
+        if (!hintEl) {
+          hintEl = document.createElement('div');
+          hintEl.setAttribute('data-wake-hint', '');
+          hintEl.className = 'mut';
+          hintEl.style.cssText = 'font-size:12px;margin-top:6px';
+          wakeTimeInput.insertAdjacentElement('afterend', hintEl);
+        }
+        hintEl.textContent = info.hint;
+      } else if (hintEl) {
+        hintEl.remove();
+      }
+    });
+  }
   root.querySelectorAll('[data-open-day]').forEach((b) => b.addEventListener('click', () => ctx.openDay(b.getAttribute('data-open-day'))));
   root.querySelector('[data-out]')?.addEventListener('click', () => ctx.act.logLeave());
   root.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
-    ctx.state._goChecked = ctx.state._goChecked || {};
+    const ck = ensureGoChecked(D, ctx);
     const id = b.getAttribute('data-go');
-    ctx.state._goChecked[id] = !ctx.state._goChecked[id];
-    ctx.save();
+    ck[id] = !ck[id];
     ctx.refresh();
   }));
   root.querySelector('[data-go-add]')?.addEventListener('click', async () => {
@@ -552,7 +649,15 @@ function bind(ctx, root, D, now, mode) {
   }));
   root.querySelectorAll('[data-evening]').forEach((b) => b.addEventListener('click', () => ctx.act.logHabit(b.getAttribute('data-evening'), { source: 'chip' })));
   root.querySelector('[data-accept-tomorrow]')?.addEventListener('click', () => ctx.act.acceptPlan(addDaysStr(D, 1)));
-  root.querySelector('[data-tweak]')?.addEventListener('click', () => { root.querySelector('[data-plan-edit]')?.click(); });
+  root.querySelector('[data-tweak]')?.addEventListener('click', () => {
+    // "Tweak a pill" opens the first Tomorrow pill to edit (skip/remove), or a
+    // Today pill if tomorrow has none — never a dead tap.
+    const tomorrow = addDaysStr(D, 1);
+    const pills = planForDate(ctx.state.plans, tomorrow);
+    if (pills.length) { planEditSheet(ctx, root, pills[0].id); return; }
+    const todayPills = planForDate(ctx.state.plans, D);
+    if (todayPills.length) planEditSheet(ctx, root, todayPills[0].id);
+  });
   root.querySelector('[data-tomorrow-type]')?.addEventListener('click', () => daytype.open(ctx, root, addDaysStr(D, 1)));
   root.querySelector('[data-aiadd]')?.addEventListener('click', () => {
     const tomorrow = addDaysStr(D, 1);
@@ -594,10 +699,9 @@ function bind(ctx, root, D, now, mode) {
     const id = b.getAttribute('data-chip');
     if (id) ctx.act.logHabit(id, { source: 'chip' });
   }));
-  root.querySelectorAll('[data-log-del]').forEach((b) => b.addEventListener('click', async (e) => {
+  root.querySelectorAll('[data-log-del]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
-    const ok = await confirmSheet({ title: 'Delete', message: 'Delete this log?', okLabel: 'Delete', cancelLabel: S.no });
-    if (ok) ctx.act.deleteLog(b.getAttribute('data-log-del'));
+    openLogMenu(ctx, root, b.getAttribute('data-log-del'));
   }));
   const undo = root.querySelector('[data-undo-rough]');
   if (undo) undo.addEventListener('click', () => ctx.act.forceDayType(D, 'normal'));
@@ -605,18 +709,18 @@ function bind(ctx, root, D, now, mode) {
 
   // say boxes
   bindSayBox(ctx, root, 'buzz-say', D);
-  bindSayBox(ctx, root, 'leave-say', D);
+  bindSayBox(ctx, root, 'leave-say', D, parseLeaveSay);
   bindSayBox(ctx, root, 'work-say', D);
 }
 
-function bindSayBox(ctx, root, id, D) {
+function bindSayBox(ctx, root, id, D, handler) {
   const box = root.querySelector('#' + id);
   if (!box) return;
   const add = root.querySelector(`[data-add="${id}"]`);
   const submit = () => {
     const text = box.value.trim();
     if (!text) return;
-    parseAndLog(ctx, text, D, root);
+    (handler || parseAndLog)(ctx, text, D, root);
     box.value = '';
   };
   if (add) add.addEventListener('click', submit);
@@ -626,7 +730,7 @@ function bindSayBox(ctx, root, id, D) {
 async function parseAndLog(ctx, text, D, root) {
   const now = ctx.now();
   const input = {
-    text, language: 'English', now: formatTime(minutesSinceMidnight(now)), mode: getMode(ctx.state, now, dayContextFromLogs(ctx.state.logs, D)),
+    text, language: ctx.state.settings.language || 'English', now: formatTime(minutesSinceMidnight(now)), mode: getMode(ctx.state, now, dayContextFromLogs(ctx.state.logs, D)),
     day_type: dayTypeFor(ctx.state, D), habits: ctx.state.habits, bad_habits: ctx.state.badHabits, tasks: ctx.state.tasks,
     date: D, yesterdayDate: addDaysStr(D, -1),
   };
@@ -634,9 +738,51 @@ async function parseAndLog(ctx, text, D, root) {
   for (const e of res.entries) {
     const date = e.date || D;
     if (e.type === 'habit' && e.ref_id) ctx.act.logHabit(e.ref_id, { amount: e.amount, date, time: e.time || null, source: 'text' });
-    else if (e.type === 'bad_habit' && e.ref_id) ctx.act.logBadHabit(e.ref_id, { date, time: e.time || null, source: 'text' });
+    else if (e.type === 'bad_habit' && e.ref_id) ctx.act.logBadHabit(e.ref_id, { amount: e.amount, date, time: e.time || null, source: 'text' });
+    else if (e.type === 'wake_time') { if (e.time) ctx.act.logWake(e.time, date); else ctx.act.logNote(text, date); }
+    else if (e.type === 'sleep_time') { if (e.time) ctx.act.logSleep(e.time, date); else ctx.act.logNote(text, date); }
+    else if (e.type === 'mood') ctx.act.logMood(e.mood || res.mood || 'ok', date);
     else ctx.act.logNote(e.new_item_name || text, date);
   }
+  if (res.mood) ctx.act.logMood(res.mood, D);
+  for (const t of res.tasks || []) ctx.act.addTask(t.title, t.bucket || 'later');
+  if (res.dayTypeProposal) {
+    const p = res.dayTypeProposal;
+    const typeLabel = p.type === 'rough' ? ctx.S.roughDay : p.type === 'away' ? ctx.S.away : ctx.S.dayOff;
+    const ok = await confirmSheet({ title: ctx.S.dayType, message: `${typeLabel} · ${p.from || D}${p.to && p.to !== p.from ? ' – ' + p.to : ''}?`, okLabel: ctx.S.yes, cancelLabel: ctx.S.no });
+    if (ok) {
+      if (p.from && p.to && p.to !== p.from) ctx.act.setDayTypeRange(p.type, p.from, p.to, { source: 'planned' });
+      else ctx.act.forceDayType(p.from || D, p.type, { source: 'planned' });
+    }
+  }
+  for (const p of res.proposals || []) {
+    if (p.existing) {
+      const habit = ctx.state.habits.find((h) => h.name.toLowerCase() === String(p.name).toLowerCase());
+      const bad = ctx.state.badHabits.find((h) => h.name.toLowerCase() === String(p.name).toLowerCase());
+      if (habit) ctx.act.logHabit(habit.id, { amount: habit.default_amount, date: p.date || D, time: null, source: 'text' });
+      else if (bad) ctx.act.logBadHabit(bad.id, { amount: 1, date: p.date || D, time: null, source: 'text' });
+      else ctx.act.logNote(p.name, D);
+    } else {
+      ctx.act.logNote(p.name, p.date || D);
+    }
+  }
+}
+
+// The Before-leaving say box ticks the going-out items it names AND still parses
+// the rest, so "packed lunch and walked 20 min" ticks Lunch and logs the walk —
+// one match never swallows the rest of the sentence (§5.2 / §8.6).
+async function parseLeaveSay(ctx, text, D, root) {
+  const ck = ensureGoChecked(D, ctx);
+  const rest = [];
+  for (const clause of splitClauses(text)) {
+    let ticked = false;
+    for (const it of ctx.state.goingOut) {
+      if (hasWord(clause, it.name)) { ck[it.id] = true; ticked = true; }
+    }
+    if (!ticked) rest.push(clause);
+  }
+  if (rest.length) await parseAndLog(ctx, rest.join(' and '), D, root);
+  else ctx.refresh();
 }
 
 function sortSheet(ctx, root) {
@@ -685,14 +831,18 @@ function planEditSheet(ctx, root, id) {
   });
 }
 
-// In-app "change time" for bedtime: accepts any time, so a late night can pick
-// 00:00–03:59 for the still-open day (bug 14).
+// In-app "change time" for bedtime: after midnight only 00:00–03:59 (the
+// still-open day) is allowed; before midnight only up to the current time, so a
+// future time can never be saved (§6.9 / bug 14).
 function bedTimeSheet(ctx, root, initial) {
   const S = ctx.S;
+  const nowM = minutesSinceMidnight(ctx.now());
+  const min = '00:00';
+  const max = nowM < 240 ? '03:59' : formatTime(nowM);
   const host = document.createElement('div');
   host.innerHTML = `<div class="scrim"></div><div class="sheet">
     <div class="sheeth"><span class="sh-title">${esc(S.changeTime)}</span><button class="close" data-close>✕</button></div>
-    <div class="fieldrow"><label>Bed time</label><div class="val"><input type="time" id="bed-time" value="${esc(initial)}"></div></div>
+    <div class="fieldrow"><label>Bed time</label><div class="val"><input type="time" id="bed-time" value="${esc(initial)}" min="${min}" max="${max}"></div></div>
     <div class="foot" style="margin-top:6px">${esc(S.lateHint)}</div>
     <button class="btn big" style="margin-top:12px" data-save>${esc(S.saveChanges)}</button>
   </div>`;
@@ -702,6 +852,11 @@ function bedTimeSheet(ctx, root, initial) {
   host.querySelector('.scrim').addEventListener('click', close);
   host.querySelector('[data-save]').addEventListener('click', () => {
     const t = host.querySelector('#bed-time').value;
-    if (t) { ctx.act.logSleep(t); close(); }
+    if (!t) return;
+    const tm = parseTime(t);
+    const valid = nowM < 240 ? tm <= 239 : tm <= nowM;
+    if (!valid) { host.querySelector('#bed-time').focus(); return; }
+    ctx.act.logSleep(t);
+    close();
   });
 }

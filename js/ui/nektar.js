@@ -39,6 +39,7 @@ export function render(ctx, root) {
       </div>
       <div style="font-size:14px;color:#7A5610;margin:8px 0 2px">${esc(S.spendQ(featured.honey_price, featured.name, left))}</div>
       <button class="btn big" style="width:100%;margin-top:7px" data-wait>${esc(S.wait10)}</button>
+      <div class="mut" style="font-size:12px;margin-top:6px">${esc(S.waitHelper)}</div>
       <div class="row" style="margin-top:7px"><span class="mut" style="font-size:12px;margin-right:auto">${esc(S.yesIsSmall)}</span><button class="btn small" data-spend="${esc(featured.id)}">${esc(S.yesSpend(featured.honey_price))}</button><button class="btn small" data-no>${esc(S.no)}</button></div>
     </div>`;
   } else if (goal) {
@@ -64,7 +65,7 @@ export function render(ctx, root) {
     const weeks = weeksToGo(saved, r.honey_price, avg);
     const action = ready
       ? `<button class="btn small" data-redeem="${esc(r.id)}">${esc(S.redeem)}</button>`
-      : `<button class="btn small" disabled style="opacity:.55">${esc(S.moreHoney(need))}</button>`;
+      : `<span class="mut" style="text-align:right;font-size:13px;font-weight:600">${need} honey to go</span>`;
     return `<div class="listrow"><span>${iconHTML(r.icon)}</span><span class="lr-name">${esc(r.name)}<small class="lr-sub">${r.honey_price} honey · ${ready ? esc(S.readyNow) : esc(S.moreWeeks(weeks))}</small></span><button class="more-bare" data-treat-more="${esc(r.id)}">⋯</button>${action}</div>`;
   }).join('');
 
@@ -88,7 +89,7 @@ function renderDemo(ctx, root) {
   const S = ctx.S;
   const saved = savedHoney(ctx.state.logs, ctx.state.redemptions);
   const body = `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">
-    <div class="row" style="gap:12px"><img class="beeimg" src="art/honey-pot.svg" style="width:72px;height:72px;flex:none" alt=""><div class="sub" style="flex:1">${saved} honey saved · +68 this month · ≈ 17/week. Redeem always asks first.</div></div>
+    <div class="row" style="gap:12px"><img class="beeimg" src="art/honey-pot.svg" style="width:72px;height:72px;flex:none" alt=""><div class="sub" style="flex:1">${saved} honey saved · +68 in the last 4 weeks · ≈ 17/week. Redeem always asks first.</div></div>
     <div class="card" style="border:1.5px solid var(--honey);background:var(--honey-bg)">
       <div class="row">${beeHTML(ctx, 'cheer', { size: 46 })}<div style="flex:1;font-size:14px"><b>Takeaway night</b><div class="mut" style="font-size:12px">100 honey · ready now</div></div></div>
       <div style="font-size:14px;color:#7A5610;margin:8px 0 2px">Spend 100 honey on Takeaway night? You\u2019d have 140 left.</div>
@@ -97,8 +98,8 @@ function renderDemo(ctx, root) {
     </div>
     <div class="card tight">
       <div class="listrow"><span>☕</span><span class="lr-name">Fancy coffee<small class="lr-sub">30 honey · ready now</small></span><button class="more-bare">⋯</button><button class="btn small">Redeem</button></div>
-      <div class="listrow"><span>📚</span><span class="lr-name">New book<small class="lr-sub">300 honey · ≈ 4 wks</small></span><button class="more-bare">⋯</button><button class="btn small">Redeem</button></div>
-      <div class="listrow"><span>🧴</span><span class="lr-name">Fancy soap set<small class="lr-sub">500 honey · ≈ 12 wks</small></span><button class="more-bare">⋯</button><button class="btn small">Redeem</button></div>
+      <div class="listrow"><span>📚</span><span class="lr-name">New book<small class="lr-sub">300 honey · ${esc(S.moreWeeks(4))}</small></span><button class="more-bare">⋯</button><span class="mut" style="text-align:right;font-size:13px;font-weight:600">60 honey to go</span></div>
+      <div class="listrow"><span>🧴</span><span class="lr-name">Fancy soap set<small class="lr-sub">500 honey · ${esc(S.moreWeeks(16))}</small></span><button class="more-bare">⋯</button><span class="mut" style="text-align:right;font-size:13px;font-weight:600">260 honey to go</span></div>
       <button class="link">${esc(S.addTreat)}</button>
     </div>
     <div class="card tight"><button class="ghead" style="width:100%;background:none;border:none;padding:0;text-align:left">${esc(S.pastTreats(2))}</button></div>
@@ -162,22 +163,27 @@ function addTreatSheet(ctx, root) {
   host.querySelector('.scrim').addEventListener('click', close);
   const nameInput = host.querySelector('#treat-name');
   const emojiInput = host.querySelector('#treat-emoji');
+  let iconTouched = false;
   const suggest = () => {
+    if (iconTouched) return; // never overwrite a manually chosen emoji
     const n = nameInput.value.trim();
     const ic = suggestIcon(n);
-    emojiInput.value = ic.value || (ic.fallback_letter || '🍯');
-    emojiInput.placeholder = '🍯';
+    // No match keeps an empty emoji value; the fallback letter renders in a hexagon.
+    emojiInput.value = ic.value || '';
+    emojiInput.placeholder = ic.fallback_letter || '🍯';
   };
   nameInput.addEventListener('input', suggest);
+  emojiInput.addEventListener('input', () => { iconTouched = true; });
   setTimeout(() => nameInput.focus(), 50);
   host.querySelector('[data-add-save]').addEventListener('click', () => {
     const name = nameInput.value.trim();
     if (!name) { nameInput.focus(); return; }
     const price = parseInt(host.querySelector('#treat-price').value, 10) || 30;
-    const emoji = emojiInput.value.trim() || suggestIcon(name).value || '🍯';
+    const emoji = emojiInput.value.trim();
+    const icon = emoji ? { kind: 'emoji', value: emoji, fallback_letter: name[0].toUpperCase() } : suggestIcon(name);
     ctx.state.rewards.push({
       id: 'reward_' + Date.now(), name,
-      icon: { kind: 'emoji', value: emoji, fallback_letter: name[0].toUpperCase() },
+      icon,
       honey_price: Math.min(999, Math.max(1, price)), is_goal: false, active: true,
       created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     });

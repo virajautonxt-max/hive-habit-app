@@ -330,6 +330,425 @@ t('applyBlocksToItems whole day suppresses everything', () => {
   eq(L.applyBlocksToItems([{ time: '10:00' }, { time: null }], mkState({ blocks: [{ date: D19, from: null, to: null }] }), D19).length, 0);
 });
 
+// ---------------------------------------------------------------- matcher fixes (word boundaries, negation, per-clause entries)
+
+const RUN_READ_HABITS = [{ id: 'run', name: 'Run', aliases: [], unit: 'minutes', default_amount: 20 }, { id: 'read', name: 'Read', aliases: [], unit: null, default_amount: 1 }];
+const SMOKE_BADS = [{ id: 'smoke', name: 'Smoke', aliases: [], daily_limit: 1 }];
+
+t('hasWord respects word boundaries (no substring)', () => {
+  eq(L.hasWord('brunch', 'run'), false);
+  eq(L.hasWord('I got ready', 'read'), false);
+  eq(L.hasWord('already', 'read'), false);
+  eq(L.hasWord('walked', 'walk'), true);
+});
+t('matchLog ignores negation: did not walk', () => {
+  const m = L.matchLog("I didn't walk today", HABITS, BADS);
+  eq(m.matched, false);
+  eq(m.negated, true);
+  eq(m.type, 'note');
+});
+t('matchLog ignores negation: did not smoke', () => {
+  const m = L.matchLog('I did not smoke', HABITS, SMOKE_BADS);
+  eq(m.matched, false);
+});
+t('matchLog does not match Run inside brunch', () => eq(L.matchLog('brunch', RUN_READ_HABITS, BADS).matched, false));
+t('matchLog does not match Read inside ready', () => eq(L.matchLog('I got ready', RUN_READ_HABITS, BADS).matched, false));
+t('matchLog count unit beats minutes', () => { const m = L.matchLog('walk 2 times', HABITS, BADS); eq(m.amount, 2); eq(m.isMinutes, false); });
+t('extractAmount detects count units', () => { const a = L.extractAmount('2 glasses of water'); ok(a.isCount && !a.isMinutes); });
+t('splitClauses splits on commas/and/then', () => deepEq(L.splitClauses('walk 20 min and 2 waters, then tea'), ['walk 20 min', '2 waters', 'tea']));
+t('matchLogEntries returns one entry per action', () => {
+  const entries = L.matchLogEntries('walked 20 min and had 2 glasses of water', HABITS, BADS);
+  eq(entries.length, 2);
+  eq(entries[0].ref_id, 'walk');
+  eq(entries[0].amount, 20);
+  eq(entries[1].ref_id, 'water');
+  eq(entries[1].amount, 2);
+});
+t('urgeCountToday sums amounts', () => eq(L.urgeCountToday([{ date: D19, type: 'bad_habit', ref_id: 'b', amount: 3 }], D19, 'b'), 3));
+t('validateEntries keeps a missing amount as undefined', () => ok(L.validateEntries([{ type: 'habit', ref_id: null, new_item_name: 'Pushups' }], [{ id: 'walk' }], [])[0].amount === undefined));
+
+// ---------------------------------------------------------------- setup parser fixes
+
+t('parseClockMention eveningDefault maps 12 to midnight', () => eq(L.parseClockMention('12', true), 0));
+t('parseClockMention eveningDefault keeps 1 as 01:00', () => eq(L.parseClockMention('1', true), 60));
+t('parseClockMention eveningDefault keeps 0:30', () => eq(L.parseClockMention('0:30', true), 30));
+t('parseSetupText ignores make-the-bed and leave work', () => {
+  const p = L.parseSetupText('I wake up, make the bed at 8, leave at 8:30');
+  eq(p.wake, null);
+  eq(p.bed, null);
+  eq(p.leave, '08:30');
+});
+t('parseSetupText leave work at 6 is not the leave anchor', () => eq(L.parseSetupText('leave work at 6').leave, null));
+t('parseSetupText sleep at 11 -> 23:00', () => eq(L.parseSetupText('sleep at 11').bed, '23:00'));
+t('parseSetupText office 10 to 6 -> work hours', () => {
+  const p = L.parseSetupText('office 10 to 6');
+  eq(p.workStart, '10:00');
+  eq(p.workEnd, '18:00');
+});
+t('parseSetupText bed at 12 -> 00:00', () => eq(L.parseSetupText('bed at 12').bed, '00:00'));
+
+t('dayOffTomorrow tomorrow day off', () => ok(L.dayOffTomorrow('tomorrow is a day off')));
+t('dayOffTomorrow rejects negation', () => eq(L.dayOffTomorrow('no day off tomorrow'), false));
+t('dayOffTomorrow ignores past day off', () => eq(L.dayOffTomorrow('I had a day off yesterday'), false));
+t('dayOffTomorrow ignores next month', () => eq(L.dayOffTomorrow('holiday next month'), false));
+t('dayOffTomorrow ignores working on holidays', () => eq(L.dayOffTomorrow('I work on holidays'), false));
+t('dayOffTomorrow off tomorrow', () => ok(L.dayOffTomorrow("I'm off tomorrow")));
+t('dayOffTomorrow kal chhutti', () => ok(L.dayOffTomorrow('kal chhutti hai')));
+t('dayOffDates resolves tomorrow', () => deepEq(L.dayOffDates('tomorrow is a day off', '2026-12-19'), ['2026-12-20']));
+
+t('draftSetupLocal keeps stated duration and slot', () => {
+  const d = L.draftSetupLocal('I walk for 30 minutes in the evening');
+  const walk = d.habits.find((h) => h.name === 'Walk');
+  ok(walk);
+  eq(walk.default_amount, 30);
+  eq(walk.slot, 'evening');
+});
+t('draftSetupLocal quiet time at night -> evening slot', () => {
+  const d = L.draftSetupLocal('quiet time at night');
+  const q = d.habits.find((h) => h.name === 'Quiet time');
+  ok(q && q.slot === 'evening');
+});
+t('draftSetupLocal run 5k maps to Run not Walk', () => {
+  const d = L.draftSetupLocal('I run 5k');
+  ok(d.habits.some((h) => h.name === 'Run'));
+  eq(d.habits.some((h) => h.name === 'Walk'), false);
+});
+t('draftSetupLocal preserves amount and time', () => {
+  const d = L.draftSetupLocal('walk 45 min at 7');
+  const walk = d.habits.find((h) => h.name === 'Walk');
+  ok(walk);
+  eq(walk.default_amount, 45);
+  eq(walk.preferred_time, '07:00');
+});
+t('draftSetupLocal drafts ease-off items', () => {
+  const d = L.draftSetupLocal('cut down on sugar');
+  ok(d.badHabits.some((h) => h.name === 'Sugar'));
+});
+t('draftSetupLocal drafts treats', () => {
+  const d = L.draftSetupLocal('treat is chai and a movie');
+  ok(d.rewards.some((r) => r.name === 'Chai'));
+  ok(d.rewards.some((r) => r.name === 'Movie'));
+});
+t('draftSetupLocal drafts going-out items', () => {
+  const d = L.draftSetupLocal('I take keys, tiffin, laptop');
+  ok(d.goingOut.some((g) => g.name === 'Keys'));
+  ok(d.goingOut.some((g) => g.name === 'Tiffin'));
+  ok(d.goingOut.some((g) => g.name === 'Laptop'));
+});
+t('draftSetupLocal drafts to-dos', () => {
+  const d = L.draftSetupLocal('book a haircut');
+  ok(d.todos.some((t) => t.title.toLowerCase().includes('haircut')));
+});
+t('suggestIcon Devanagari paani', () => eq(L.suggestIcon('पानी').value, '💧'));
+
+// ---------------------------------------------------------------- iteration fixes
+
+t('honeySoFar uses hive-day order (00:00–03:59 still counts)', () => {
+  const now = new Date(2026, 11, 20, 1, 0); // 01:00, hive day is still 19 Dec
+  eq(L.hiveDateStr(now), '2026-12-19');
+  eq(L.honeySoFar([
+    { date: '2026-12-19', time: '06:42', honey_delta: 2 },
+    { date: '2026-12-19', time: '23:00', honey_delta: 1 },
+    { date: '2026-12-19', time: '00:30', honey_delta: 3 },
+    { date: '2026-12-19', time: '02:30', honey_delta: 5 },
+  ], '2026-12-19', now), 6);
+});
+t('logsSoFar keeps late-night and morning logs at 01:00', () => {
+  const now = new Date(2026, 11, 20, 1, 0);
+  eq(L.logsSoFar([
+    { date: '2026-12-19', time: '06:42' }, { date: '2026-12-19', time: '00:30' }, { date: '2026-12-19', time: '02:30' },
+  ], '2026-12-19', now).length, 2);
+});
+t('parseSetupText work 9 to 5 -> 09:00-17:00', () => {
+  const p = L.parseSetupText('I work 9 to 5');
+  eq(p.workStart, '09:00');
+  eq(p.workEnd, '17:00');
+});
+t('parseSetupText work 8 to 4 -> 08:00-16:00', () => {
+  const p = L.parseSetupText('work 8 to 4');
+  eq(p.workEnd, '16:00');
+});
+t('parseSetupText work 9am to 5pm -> 17:00', () => {
+  const p = L.parseSetupText('work 9am to 5pm');
+  eq(p.workEnd, '17:00');
+});
+t('draftPlanByRules bed time is not NaN', () => {
+  const items = L.draftPlanByRules({ date: '2026-12-21', dayType: 'normal', habits: [], anchors: [{ id: 'bed', kind: 'bed', time: '22:30', weekdays: [1] }], logs: [] });
+  eq(items[0].time, '22:30');
+});
+t('draftPlanByRules away -> empty', () => {
+  eq(L.draftPlanByRules({ date: '2026-12-21', dayType: 'away', habits: [{ id: 'h', name: 'H', preferred_time: '08:00', active: true }], anchors: [], logs: [] }).length, 0);
+});
+t('splitClauses splits hint-chip joins and newlines', () => {
+  deepEq(L.splitClauses('walk in the morning · medicine on time\nprayer or quiet time'), ['walk in the morning', 'medicine on time', 'prayer or quiet time']);
+});
+t('matchLog post-positional Hinglish negation', () => {
+  eq(L.matchLog('walk nahi kiya', HABITS, BADS).matched, false);
+  eq(L.matchLog('dawa nahi li', [{ id: 'medicine', name: 'Medicine', aliases: ['dawa'], unit: null, default_amount: 1 }], []).matched, false);
+});
+t('matchLog stemmed negation (skipped/missed/avoided)', () => {
+  eq(L.matchLog('I skipped my walk', HABITS, BADS).matched, false);
+  eq(L.matchLog('missed my medicine', [{ id: 'medicine', name: 'Medicine', aliases: [], unit: null, default_amount: 1 }], []).matched, false);
+});
+t('matchLog negation does not leak across but', () => {
+  const m = L.matchLog("didn't walk but drank water", HABITS, BADS);
+  ok(m.matched);
+  eq(m.ref_id, 'water');
+});
+t('localParse returns unmatched clauses too', () => {
+  const r = L.localParse('walked 20 min and took my vitamins', HABITS, BADS);
+  eq(r.entries.length, 1);
+  eq(r.entries[0].ref_id, 'walk');
+  eq(r.unmatched.length, 1);
+  ok(r.unmatched[0].includes('vitamins'));
+});
+t('extractAmount handles hours and non-minute units', () => {
+  const h = L.extractAmount('walked 1 hour');
+  eq(h.value, 60);
+  ok(h.isMinutes);
+  const km = L.extractAmount('walked 2 km');
+  eq(km.value, 2);
+  eq(km.isMinutes, false);
+  ok(km.isOther);
+});
+t('matchLog interprets 1 hour as 60 minutes', () => {
+  const m = L.matchLog('walked 1 hour', HABITS, BADS);
+  eq(m.amount, 60);
+  ok(m.isMinutes);
+});
+t('matchLog flags an other-unit amount instead of misreading it', () => {
+  const m = L.matchLog('walked 2 km', HABITS, BADS);
+  eq(m.matched, false);
+  eq(m.unitConflict, true);
+  eq(m.amount, null);
+  eq(m.isMinutes, false);
+});
+t('rulesWeeklySummary averages bed across midnight on hive axis', () => {
+  const r = L.rulesWeeklySummary({
+    logs: [{ date: '2026-12-18', type: 'sleep_time', time: '23:00' }, { date: '2026-12-19', type: 'sleep_time', time: '00:30' }],
+    habits: [], anchors: [], days: ['2026-12-18', '2026-12-19'],
+  });
+  ok(r.patterns.some((p) => p.includes('23:45')));
+});
+t('rulesWeeklySummary scopes wake/bed averages to the review days', () => {
+  const r = L.rulesWeeklySummary({
+    logs: [
+      { date: '2026-12-18', type: 'wake_time', time: '06:00' },
+      { date: '2026-12-19', type: 'wake_time', time: '08:00' },
+      { date: '2026-12-01', type: 'wake_time', time: '05:00' }, // outside the window
+    ],
+    habits: [], anchors: [], days: ['2026-12-18', '2026-12-19'],
+  });
+  ok(r.patterns.some((p) => p.includes('07:00')));
+});
+t('suggestIcon prefers multi-word phrase over a component word', () => {
+  eq(L.suggestIcon('make bed').value, '🛏');
+  eq(L.suggestIcon('water the plants').value, '🪴');
+  eq(L.suggestIcon('wash clothes').value, '🧺');
+  eq(L.suggestIcon('video game').value, '🎮');
+});
+t('draftSetupLocal drafts every habit from hint-chip joins', () => {
+  const d = L.draftSetupLocal('walk in the morning · medicine on time · prayer or quiet time · bed by 10:30');
+  ok(d.habits.some((h) => h.name === 'Walk'));
+  ok(d.habits.some((h) => h.name === 'Medicine'));
+  ok(d.habits.some((h) => h.name === 'Quiet time'));
+  eq(d.anchors.find((a) => a.kind === 'bed').time, '22:30');
+});
+t('draftSetupLocal stores aliases from the matched keys', () => {
+  const d = L.draftSetupLocal('walk in the morning and drink paani');
+  const walk = d.habits.find((h) => h.name === 'Walk');
+  ok(walk && walk.aliases.length > 0 && walk.aliases.includes('stroll'));
+});
+t('draftSetupLocal drafts an unknown activity with a time', () => {
+  const d = L.draftSetupLocal('pilates at 8');
+  ok(d.habits.some((h) => h.name === 'Pilates'));
+});
+t('draftSetupLocal drafts unknown named treats', () => {
+  const d = L.draftSetupLocal('my treats are chocolate, mithai and ice cream');
+  ok(d.rewards.some((r) => r.name === 'Chocolate'));
+  ok(d.rewards.some((r) => r.name === 'Mithai'));
+  ok(d.rewards.some((r) => r.name === 'Ice Cream'));
+});
+t('draftSetupLocal parses stated bad-habit limits', () => {
+  const d = L.draftSetupLocal('cut down to 2 chai a day');
+  const coffee = d.badHabits.find((b) => b.name === 'Coffee');
+  ok(coffee && coffee.daily_limit === 2);
+});
+t('draftSetupLocal catches bad habits without a trigger phrase', () => {
+  const d = L.draftSetupLocal('I snack too much');
+  ok(d.badHabits.some((b) => b.name === 'Snack'));
+});
+t('dayOffTomorrow excludes off-work-at-a-time and can-not', () => {
+  eq(L.dayOffTomorrow("I'm off work at 5 tomorrow"), false);
+  eq(L.dayOffTomorrow("I can't take tomorrow off"), false);
+});
+t('dayOffDates carries the day-off across a list', () => {
+  deepEq(L.dayOffDates('off tomorrow and Friday', '2026-12-19'), ['2026-12-20', '2026-12-25']);
+});
+t('dayOffDates ignores past-tense kal chhutti', () => {
+  deepEq(L.dayOffDates('kal chhutti thi', '2026-12-19'), []);
+});
+
+// ---------------------------------------------------------------- iteration 3 fixes
+
+t('extractAmount skips ordinals', () => {
+  eq(L.extractAmount('2nd coffee today'), null);
+  eq(L.extractAmount('3rd glass of water'), null);
+});
+t('extractAmount reads steps as an other unit', () => {
+  const a = L.extractAmount('walked 8000 steps');
+  ok(a && a.isOther && a.unit === 'other');
+});
+t('matchLog walks steps into a unit conflict, not minutes', () => {
+  const m = L.matchLog('walked 8000 steps', HABITS, BADS);
+  eq(m.matched, false);
+  eq(m.unitConflict, true);
+});
+t('matchLog stores a clock time and keeps the real amount', () => {
+  const m = L.matchLog('walked at 7 for 20 min', HABITS, BADS);
+  eq(m.time, '07:00');
+  eq(m.amount, 20);
+  ok(m.isMinutes);
+  const med = L.matchLog('medicine at 8am', [{ id: 'medicine', name: 'Medicine', aliases: [], unit: null, default_amount: 1 }], []);
+  eq(med.time, '08:00');
+  eq(med.amount, 1);
+});
+t('splitClauses splits on sentence periods', () => deepEq(L.splitClauses('I wake at 7. I go to bed at 10:30.'), ['I wake at 7', 'I go to bed at 10:30']));
+t('parseSetupText reads each anchor from its own sentence', () => {
+  const p = L.parseSetupText('I wake at 7. I go to bed at 10:30.');
+  eq(p.wake, '07:00');
+  eq(p.bed, '22:30');
+});
+t('parseSetupText bedtime becomes a bed anchor', () => eq(L.parseSetupText('my bedtime is 10:30').bed, '22:30'));
+t('parseSetupText wake and bed in one clause', () => {
+  const p = L.parseSetupText('I wake at 7 and go to bed at 10:30');
+  eq(p.wake, '07:00');
+  eq(p.bed, '22:30');
+});
+t('awayDates separates away from day off', () => {
+  deepEq(L.awayDates('I am away 24-26 Dec', '2026-12-19'), ['2026-12-24', '2026-12-25', '2026-12-26']);
+  eq(L.dayOffDates('I am away 24-26 Dec', '2026-12-19').length, 0);
+});
+t('awayDates crosses a year boundary', () => {
+  deepEq(L.awayDates('away 1-3 Jan', '2026-12-20'), ['2027-01-01', '2027-01-02', '2027-01-03']);
+});
+t('awayDates handles a cross-month range', () => {
+  deepEq(L.awayDates('travel Dec 28 to Jan 2', '2026-12-20'), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+});
+t('dayOffTomorrow ignores off-to-work', () => eq(L.dayOffTomorrow("I'm off to work at 8 tomorrow"), false));
+t('workTimes keeps an overnight shift', () => {
+  const p = L.parseSetupText('work 9pm to 5am');
+  eq(p.workStart, '21:00');
+  eq(p.workEnd, '05:00');
+  ok(p.workEndNextDay);
+});
+t('workTimes reads periods of day', () => {
+  const p = L.parseSetupText('work from 9 in the morning to 5 in the evening');
+  eq(p.workStart, '09:00');
+  eq(p.workEnd, '17:00');
+});
+t('getMode home-day evening ignores work-window end', () => {
+  const state = mkState({ dayStates: [{ date: '2026-12-19', type: 'day_off' }], workWindow: { start: '09:00', end: '15:00', weekdays: [6] } });
+  eq(L.getMode(state, new Date(2026, 11, 19, 16, 0)), 'day');
+});
+t('getMode bed 04:00 and 23:59 boundaries', () => {
+  const bed04 = mkState({ anchors: [{ kind: 'bed', time: '04:00', weekdays: [0, 1, 2, 3, 4, 5, 6] }] });
+  eq(L.getMode(bed04, new Date(2026, 11, 19, 3, 30)), 'bedtime');
+  const bed2359 = mkState({ anchors: [{ kind: 'bed', time: '23:59', weekdays: [0, 1, 2, 3, 4, 5, 6] }] });
+  eq(L.getMode(bed2359, new Date(2026, 11, 19, 23, 30)), 'bedtime');
+  eq(L.getMode(bed2359, new Date(2026, 11, 19, 23, 20)), 'evening');
+});
+t('rulesWeeklySummary averages wake times on the clock', () => {
+  const r = L.rulesWeeklySummary({
+    logs: [{ date: '2026-12-18', type: 'wake_time', time: '03:45' }, { date: '2026-12-19', type: 'wake_time', time: '04:15' }],
+    habits: [], anchors: [], days: ['2026-12-18', '2026-12-19'],
+  });
+  ok(r.patterns.some((p) => p.includes('04:00')));
+});
+t('directionWeeklyHoney excludes away days', () => {
+  const state = mkState({ dayStates: [{ date: '2026-12-16', type: 'away' }] });
+  eq(L.directionWeeklyHoney([{ direction_id: 'a', date: '2026-12-16', honey_delta: 5 }, { direction_id: 'a', date: '2026-12-15', honey_delta: 3 }], 'a', '2026-12-14', state), 3);
+});
+t('matchLogAll logs every item in a clause', () => {
+  const habits = [
+    { id: 'water', name: 'Water', aliases: [], unit: 'glasses', default_amount: 1 },
+    { id: 'medicine', name: 'Medicine', aliases: [], unit: null, default_amount: 1 },
+  ];
+  const r = L.matchLogAll('2 glasses of water after medicine', habits, []);
+  ok(r.entries.some((e) => e.name === 'Water' && e.amount === 2));
+  ok(r.entries.some((e) => e.name === 'Medicine' && e.amount === 1));
+});
+t('localParse sorts tasks without AI', () => {
+  const r = L.localParse('email landlord tomorrow and pay rent', HABITS, BADS);
+  ok(r.tasks.length >= 1);
+  eq(r.entries.length, 0);
+});
+t('localParse flags an existing-habit unit mismatch', () => {
+  const r = L.localParse('walked 5 km', HABITS, BADS);
+  eq(r.entries.length, 0);
+  ok(r.mismatches.length >= 1 && r.mismatches[0].existing);
+});
+t('draftSetupLocal water is 1 honey per glass with a cap', () => {
+  const d = L.draftSetupLocal('drink 8 glasses of water');
+  const w = d.habits.find((h) => h.name === 'Water');
+  ok(w);
+  eq(w.honey_per_unit, 1);
+  eq(w.honey_flat, null);
+  eq(w.daily_cap, 8);
+});
+t('draftSetupLocal drafts vitamins as Medicine', () => {
+  const d = L.draftSetupLocal('take my vitamins every morning');
+  ok(d.habits.some((h) => h.name === 'Medicine'));
+});
+t('draftSetupLocal drafts habits with no time or amount', () => {
+  const d = L.draftSetupLocal('take my vitamins every morning and practise guitar in the evening');
+  ok(d.habits.some((h) => h.name === 'Medicine'));
+  ok(d.habits.some((h) => h.name === 'Practise Guitar'));
+});
+t('draftSetupLocal later clause refines the draft', () => {
+  const d = L.draftSetupLocal('I want to start walking and I will walk at 7am for 30 minutes');
+  const w = d.habits.find((h) => h.name === 'Walk');
+  ok(w);
+  eq(w.default_amount, 30);
+  eq(w.preferred_time, '07:00');
+});
+t('draftSetupLocal scopes treats to the treat clause', () => {
+  const d = L.draftSetupLocal('my treat is dark chocolate and a hot bath. I want to wake at 7 and walk 20 min');
+  ok(d.rewards.some((r) => r.name === 'Dark Chocolate'));
+  ok(d.rewards.some((r) => r.name === 'Hot Bath'));
+  ok(d.habits.some((h) => h.name === 'Walk'));
+});
+t('draftSetupLocal prefers the stated target limit', () => {
+  const d = L.draftSetupLocal('cut down coffee from 4 to 2 a day');
+  const c = d.badHabits.find((b) => b.name === 'Coffee');
+  ok(c && c.daily_limit === 2);
+});
+t('draftSetupLocal does not read 10 years as a limit', () => {
+  const d = L.draftSetupLocal('I want to quit smoking after 10 years');
+  const s = d.badHabits.find((b) => b.name === 'Smoke');
+  ok(s && s.daily_limit === 1);
+});
+t('draftSetupLocal drafts custom ease-off items', () => {
+  const d = L.draftSetupLocal('I want to quit soda');
+  ok(d.badHabits.some((b) => b.name === 'Soda'));
+});
+t('draftSetupLocal scopes going-out to the take context', () => {
+  const d = L.draftSetupLocal('I take my keys, glasses and ID card');
+  ok(d.goingOut.some((g) => g.name === 'Keys'));
+  ok(d.goingOut.some((g) => g.name === 'Glasses'));
+  const keep = L.draftSetupLocal('keep a water bottle on my desk');
+  eq(keep.goingOut.length, 0);
+});
+t('draftSetupLocal drafts count habits as counts', () => {
+  const d = L.draftSetupLocal('practice piano 2 times a day');
+  const h = d.habits.find((x) => x.name === 'Practice Piano');
+  ok(h && h.unit === 'times' && h.default_amount === 2);
+});
+t('suggestIcon word-start avoids substrings', () => {
+  eq(L.suggestIcon('fresh bread').value, '🍞');
+  eq(L.suggestIcon('treadmill').value, '🏃');
+});
+
 // ---------------------------------------------------------------- summary
 
 console.log(`PASS ${pass} / FAIL ${fail}`);

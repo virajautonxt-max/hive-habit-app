@@ -1,6 +1,6 @@
 // sw.js — offline cache for the Hive app (no build step, so the file list is explicit).
 
-const CACHE = 'hive-1797755869705';
+const CACHE = 'hive-1797759298';
 
 const APP_SHELL = [
   './',

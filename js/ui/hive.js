@@ -16,24 +16,26 @@ export function render(ctx, root) {
   const week = weekStartStr(D);
   const dirs = ctx.state.directions.slice().sort((a, b) => a.order - b.order);
   const isDemo = !!ctx.state.seededDemo;
-  const weekHoney = isDemo ? 29 : honeyForWeek(ctx.state.logs, week);
+  // The week pill always derives from the logs, so Hive and History agree on
+  // the same Monday–Sunday total (§10 acceptance 17).
+  const weekHoney = honeyForWeek(ctx.state.logs, week);
   const DEMO_CELLS = [6, 4, 2, 1];
   const DEMO_DOTS = [4, 3, 2, 1];
 
   const combs = dirs.map((d, i) => {
-    const honey = directionWeeklyHoney(ctx.state.logs, d.id, week);
+    const honey = directionWeeklyHoney(ctx.state.logs, d.id, week, ctx.state);
     const cells = isDemo ? (DEMO_CELLS[i] || 0) : combFill(directionProgress(honey, d.weekly_target_honey)).cells;
-    return `<button class="combwrap" data-dir="${esc(d.id)}" aria-label="${esc(d.name)}">${combHTML(cells)}<span class="comblabel">${esc(d.name)}</span></button>`;
+    return `<button class="combwrap" data-dir="${esc(d.id)}" aria-label="${esc(d.name)}">${combHTML(cells)}<span class="comblabel">${esc(d.name)} <span class="chev">›</span></span></button>`;
   }).join('');
 
   const list = dirs.map((d, i) => {
-    const honey = directionWeeklyHoney(ctx.state.logs, d.id, week);
+    const honey = directionWeeklyHoney(ctx.state.logs, d.id, week, ctx.state);
     const dots = isDemo ? (DEMO_DOTS[i] || 0) : combFill(directionProgress(honey, d.weekly_target_honey)).dots;
     const feeds = ctx.state.habits.filter((h) => h.direction_id === d.id && h.active !== false).map((h) => h.name.toLowerCase()).join(' · ');
     return `<button class="listrow dirrow" data-dir="${esc(d.id)}"><span style="width:12px;height:12px;border-radius:50%;background:${esc(d.colour)};display:inline-block;flex:none"></span><span class="lr-name">${esc(d.name)}<small class="lr-sub">${esc(feeds || S.noHabitsYet)}</small></span><span class="honey-num">${[0, 1, 2, 3, 4].map((j) => `<span class="dot ${j < dots ? 'on' : ''}"></span>`).join('')}</span><span class="chev">›</span></button>`;
   }).join('');
 
-  const td = todayDirection(ctx.state.logs, dirs, D);
+  const td = todayDirection(ctx.state.logs, dirs, D, ctx.state);
   const footer = td.honey > 0 && td.direction ? S.todayPoints(td.direction.name) : S.noHoneyToday;
 
   const body = `<div class="body-inner" style="display:flex;flex-direction:column;gap:9px">
@@ -66,7 +68,7 @@ function openDirection(ctx, root, dir) {
   const now = ctx.now();
   const week = weekStartStr(hiveDateStr(now));
   const end = addDaysStr(week, 6);
-  const honey = directionWeeklyHoney(ctx.state.logs, dir.id, week);
+  const honey = directionWeeklyHoney(ctx.state.logs, dir.id, week, ctx.state);
   const target = dir.weekly_target_honey || 15;
   const feeds = ctx.state.habits.filter((h) => h.direction_id === dir.id && h.active !== false);
   const logs = ctx.state.logs

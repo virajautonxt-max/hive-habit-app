@@ -3,6 +3,7 @@
 :root {
   --bg: #FFF7EC; --ink: #2E2A24; --mut: #8C8372; --line: #EFE4CE; --card: #FFFFFF;
   --honey: #F5B73F; --honey-d: #D98E0B; --honey-l: #FFD66B; --honey-bg: #FFF3D6; --honey-brd: #F0D9A8;
+  --amber-ink: #8A5510; /* ≥4.5:1 on cream for small text */
   --green: #57B35E; --amber2: #E9A23B; --coral: #E76F51; --blue: #5FA8D3;
   --good: #3E9B4F; --bad: #9A6A08;
 }
@@ -84,15 +85,15 @@ a { cursor: pointer; }
   align-items: flex-start;
   z-index: 5;
 }
-.tl .date { font-size: 12px; font-weight: 600; color: var(--honey-d); letter-spacing: .4px; }
+.tl .date { font-size: 12px; font-weight: 600; color: var(--amber-ink); letter-spacing: .4px; }
 .tl .title { font-family: 'Outfit', 'Inter', sans-serif; font-size: 21px; font-weight: 700; line-height: 1.1; margin-top: 1px; }
 .tl .sub { font-size: 12px; color: var(--mut); }
 .tr { display: flex; align-items: center; gap: 8px; }
 
 .honeypill {
   display: inline-flex; align-items: center; gap: 5px;
-  background: var(--honey-bg); border: 1px solid var(--honey-brd); border-radius: 999px;
-  padding: 4px 10px 4px 6px; font-weight: 700; font-size: 13px; min-height: 32px;
+  background: transparent; border: none; border-radius: 999px;
+  padding: 4px 2px; font-weight: 700; font-size: 13px; min-height: 32px;
 }
 .honeypill img { width: 16px; height: 16px; object-fit: contain; }
 .honeypill b { font-variant-numeric: tabular-nums; }
@@ -124,9 +125,9 @@ a { cursor: pointer; }
 
 .mode {
   display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
-  letter-spacing: .6px; color: var(--honey-d); background: var(--honey-bg);
-  border: 1px solid var(--honey-brd); border-radius: 999px; padding: 4px 10px; align-self: flex-start;
-  min-height: 26px;
+  letter-spacing: .6px; color: var(--amber-ink); background: transparent;
+  border: none; border-radius: 0; padding: 2px 0; align-self: flex-start;
+  min-height: 0;
 }
 
 .daychip {
@@ -177,6 +178,7 @@ a { cursor: pointer; }
 }
 .saybox .field { flex: 1; font-size: 14px; color: var(--mut); background: transparent; border: none; outline: none; color: var(--ink); min-width: 0; }
 .saybox .field::placeholder { color: var(--mut); }
+.saybox .field[data-ph]:empty::before { content: attr(data-ph); color: var(--mut); }
 .saybox .add { font-size: 13px; font-weight: 700; color: var(--honey-d); white-space: nowrap; background: none; border: none; }
 .saybox .addbtn { font-size: 13px; padding: 9px 12px; min-height: 36px; border-radius: 11px; }
 
@@ -209,13 +211,25 @@ a { cursor: pointer; }
 }
 .pill.done { background: #EAF6EC; border-color: #BFE3CB; color: var(--good); font-weight: 600; }
 .pill.add { border: 1.5px dashed var(--honey-d); color: var(--honey-d); font-weight: 700; }
+.pill.add[disabled] { opacity: .45; cursor: default; }
+/* Edit-sheet weekday picker: active days are filled amber, inactive outlined. */
+.pill.wd { justify-content: center; min-width: 40px; padding: 5px 10px; }
+.pill.wd.on { background: var(--honey); border-color: var(--honey); color: #4A3208; font-weight: 700; }
+.pill.wd.off { background: #fff; border-color: var(--line); color: var(--mut); }
 .pill .more { color: var(--mut); font-weight: 700; font-size: 12px; background: none; border: none; padding: 0; }
-/* Bare ⋯ overflow control — mockups show a plain ellipsis, not a bordered button. */
+/* ⋯ overflow control — a real 44×44 button so it looks and feels tappable. */
 .more-bare {
-  background: none; border: none; padding: 2px 4px; margin: 0;
-  font-size: 12px; font-weight: 600; color: var(--mut); line-height: 1;
-  min-height: 0; min-width: 0; align-self: center;
+  flex: none;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--honey-d);
+  font-size: 16px; font-weight: 800; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; margin: 0; align-self: center;
 }
+.more-bare:active { background: var(--honey-bg); border-color: var(--honey); }
 
 /* ---- plan card ---- */
 .pday { font-size: 12px; color: var(--mut); font-weight: 700; letter-spacing: .6px; margin-top: 8px; }
@@ -266,6 +280,8 @@ a { cursor: pointer; }
 .combcells img { position: absolute; width: 29.5%; height: 26%; object-fit: contain; transform: translate(-50%, -50%); transition: opacity .3s; }
 .combcells img.cell-off { opacity: 0; }
 .comblabel { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.combwrap:active { opacity: .72; }
+.comblabel .chev { font-size: 14px; }
 
 /* Tappable direction rows (Hive) */
 .listrow.dirrow {
@@ -308,15 +324,23 @@ a { cursor: pointer; }
 .scrim { position: absolute; inset: 0; background: #241F18; opacity: .45; z-index: 7; }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; background: #FFFDF7; border-radius: 24px 24px 0 0;
-  box-shadow: 0 -12px 40px -12px rgba(0, 0, 0, .35); z-index: 8; padding: 14px 18px 22px;
+  box-shadow: 0 -12px 40px -12px rgba(0, 0, 0, .35); z-index: 8; padding: 14px 18px calc(24px + env(safe-area-inset-bottom));
   max-height: min(560px, calc(100dvh - 72px)); overflow-x: hidden; overflow-y: auto;
   animation: sheetup .28s cubic-bezier(.34, 1.3, .64, 1);
+}
+/* While any sheet is open it owns the screen: hide the tab bar underneath. */
+.screen:has(.scrim) .nav { visibility: hidden; }
+/* Sticky footer for sheets with a committing action (edit sheet Done). */
+.sheet-foot {
+  position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom));
+  margin-top: 12px; padding: 10px 0 24px;
+  background: linear-gradient(180deg, rgba(255,253,247,0), #FFFDF7 40%);
 }
 @keyframes sheetup { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
 
 .sheeth { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .sheeth .sh-title { font-family: 'Outfit', 'Inter', sans-serif; font-size: 17px; font-weight: 700; }
-.sheet .close { margin-left: auto; width: 30px; height: 30px; border-radius: 10px; background: #fff; border: 1px solid var(--line); font-size: 14px; color: var(--mut); }
+.sheet .close { margin-left: auto; width: 44px; height: 44px; min-width: 44px; border-radius: 12px; background: #fff; border: 1px solid var(--line); font-size: 16px; color: var(--mut); }
 .dayopt { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; margin-bottom: 8px; width: 100%; min-height: 0; text-align: left; }
 .dayopt.sel { border-color: var(--honey); background: var(--honey-bg); }
 .dayopt .dicon { font-size: 18px; width: 24px; text-align: center; }
@@ -340,7 +364,7 @@ a { cursor: pointer; }
 .pickergrid .e.sel { border-color: var(--honey); background: var(--honey-bg); }
 
 /* ---- calendar ---- */
-.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding-inline: 12px; }
 .cal { background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 5px 2px; text-align: center; position: relative; min-height: 44px; }
 .cal .d { font-size: 12px; font-weight: 600; }
 .cal .h { font-size: 12px; color: var(--honey-d); font-weight: 700; }
@@ -355,7 +379,7 @@ a { cursor: pointer; }
   border: 1px solid var(--honey-d);
 }
 .cal.blocked { box-shadow: inset 0 -3px 0 0 var(--honey-brd); }
-.calhead { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 12px; color: var(--mut); font-weight: 700; letter-spacing: .4px; margin-bottom: 2px; }
+.calhead { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding-inline: 12px; text-align: center; font-size: 12px; color: var(--mut); font-weight: 700; letter-spacing: .4px; margin-bottom: 2px; }
 
 /* ---- feedback motion ---- */
 @keyframes honey-drop {
@@ -400,11 +424,77 @@ a { cursor: pointer; }
 .link.mut { color: var(--mut); }
 .val-inline { display: inline-flex; align-items: center; gap: 6px; }
 .tickbox { width: 18px; height: 18px; border-radius: 6px; background: var(--honey); color: #4A3208; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
-.chip-more { margin-left: 4px; color: var(--honey-d); font-weight: 700; font-size: 12px; }
+.chip-more {
+  margin-left: 4px;
+  flex: none;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--honey-brd);
+  background: #fff;
+  color: var(--honey-d);
+  font-weight: 800; font-size: 16px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.chip-more:active { background: var(--honey-bg); }
 .banner-honey { background: var(--honey-bg); border: 1.5px solid var(--honey); border-radius: 18px; padding: 12px 14px; color: #7A5610; }
 
 /* 44px tap targets */
 button, .tab, .chip, .pill, .dayopt, .cal { touch-action: manipulation; }
+
+/* ---- mood segmented control (Log) ---- */
+.moodrow { display: flex; gap: 6px; }
+.moodbtn {
+  flex: 1; min-height: 44px; border-radius: 999px;
+  border: 1px solid var(--honey-brd); background: #fff; color: var(--ink);
+  font-weight: 600; font-size: 13px;
+}
+.moodbtn:active, .moodbtn.sel { background: var(--honey-bg); border-color: var(--honey); color: var(--honey-d); }
+.pill.editbtn { border: 1.5px solid var(--honey); color: var(--honey-d); font-weight: 700; min-height: 44px; }
+
+/* ---- weekday picker: all seven on one row ---- */
+.wdrow { display: flex; gap: 6px; }
+.wdday {
+  width: 32px; height: 32px; min-width: 32px; border-radius: 50%;
+  border: 1px solid var(--line); background: #fff; color: var(--mut);
+  font-size: 13px; font-weight: 700; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.wdday.on { background: var(--honey); border-color: var(--honey); color: #4A3208; }
+
+/* ---- month navigation ---- */
+.calnav {
+  width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+  border: 1px solid var(--line); background: #fff; color: var(--ink);
+  font-size: 20px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+}
+.calnav:active { background: var(--honey-bg); border-color: var(--honey); }
+.month-title { flex: 1; text-align: center; font-family: 'Outfit', sans-serif; font-size: 16px; }
+
+/* ---- collapsible group headers are full-width 48px buttons ---- */
+button.ghead { width: 100%; min-height: 48px; padding: 6px 0; text-align: left; background: none; border: none; cursor: pointer; }
+button.ghead .sum { font-size: 16px; }
+
+/* ---- weekly-review sticky actions above the tab bar ---- */
+.review-actions {
+  position: sticky; bottom: -14px; z-index: 4;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 0 calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(255,247,236,0), var(--bg) 42%);
+}
+
+/* Combs sit in a symmetric grid within the page padding. */
+.combgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+/* ---- guided setup chip selection ---- */
+.chip.pic { position: relative; }
+.chip.pic.sel { border: 2px solid var(--honey); background: var(--honey-bg); }
+.chip.pic .chip-label { font-weight: 600; }
+.chip.pic.sel .chip-label { font-weight: 700; }
+.chip.pic .chip-check {
+  position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--honey); color: #4A3208; font-size: 12px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+}
 
 /* reduced motion: replace motion with a 150ms fade */
 @media (prefers-reduced-motion: reduce) {
