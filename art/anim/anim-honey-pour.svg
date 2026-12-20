@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="Honey pot pouring honey">
+  <style>
+    .anim-honey-pour-pot{transform-origin:88px 74px;animation:anim-honey-pour-tilt .7s ease-in-out forwards}
+    .anim-honey-pour-stream{transform-origin:118px 66px;animation:anim-honey-pour-stream .7s ease-in forwards}
+    @keyframes anim-honey-pour-tilt{0%{transform:rotate(0)}55%,100%{transform:rotate(-16deg)}}
+    @keyframes anim-honey-pour-stream{0%{transform:scaleY(0);opacity:0}40%{opacity:1}100%{transform:scaleY(1);opacity:1}}
+    @media (prefers-reduced-motion:reduce){.anim-honey-pour-pot,.anim-honey-pour-stream{animation:none}}
+  </style>
+  <defs>
+    <linearGradient id="anim-honey-pour-potg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e6a03a"/><stop offset=".5" stop-color="#f6b23f"/><stop offset="1" stop-color="#c97a1c"/>
+    </linearGradient>
+    <linearGradient id="anim-honey-pour-honeyg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbd377"/><stop offset="1" stop-color="#d98a1f"/>
+    </linearGradient>
+  </defs>
+  <g class="anim-honey-pour-pot">
+    <path d="M64 60 C60 84 60 108 64 124 L112 124 C116 108 116 84 112 60Z" fill="url(#anim-honey-pour-potg)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <rect x="70" y="42" width="36" height="20" rx="4" fill="#c97a1c" stroke="#3b2a1a" stroke-width="2.5"/>
+    <path d="M70 44 L106 44" stroke="#fbd377" stroke-width="3"/>
+    <path d="M66 76 Q76 84 70 94" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/>
+  </g>
+  <g class="anim-honey-pour-stream">
+    <path d="M118 68 L118 126 L126 126 L126 68Z" fill="url(#anim-honey-pour-honeyg)" stroke="#c77f18" stroke-width="1"/>
+  </g>
+  <ellipse cx="122" cy="134" rx="20" ry="8" fill="url(#anim-honey-pour-honeyg)" stroke="#c77f18" stroke-width="1.5"/>
+  <ellipse cx="117" cy="131" rx="7" ry="3" fill="#ffe9b0" opacity=".8"/>
+</svg>

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 160" width="412" height="160" role="img" aria-label="Meadow cycling through times of day">
+  <style>
+    .anim-meadow-dawn{animation:anim-meadow-dawn 24s linear infinite}
+    .anim-meadow-noon{animation:anim-meadow-noon 24s linear infinite}
+    .anim-meadow-dusk{animation:anim-meadow-dusk 24s linear infinite}
+    .anim-meadow-night{animation:anim-meadow-night 24s linear infinite}
+    .anim-meadow-flowers{transform-origin:206px 150px;animation:anim-meadow-sway 4s ease-in-out infinite}
+    .anim-meadow-flowers2{transform-origin:100px 150px;animation:anim-meadow-sway 5s ease-in-out 1s infinite}
+    @keyframes anim-meadow-dawn{0%,23%{opacity:1}28%,95%{opacity:0}100%{opacity:1}}
+    @keyframes anim-meadow-noon{0%,23%{opacity:0}28%,48%{opacity:1}53%,100%{opacity:0}}
+    @keyframes anim-meadow-dusk{0%,48%{opacity:0}53%,73%{opacity:1}78%,100%{opacity:0}}
+    @keyframes anim-meadow-night{0%,73%{opacity:0}78%,95%{opacity:1}100%{opacity:0}}
+    @keyframes anim-meadow-sway{0%,100%{transform:rotate(-1.5deg)}50%{transform:rotate(1.5deg)}}
+    @media (prefers-reduced-motion:reduce){.anim-meadow-dawn,.anim-meadow-noon,.anim-meadow-dusk,.anim-meadow-night,.anim-meadow-flowers,.anim-meadow-flowers2{animation:none}}
+  </style>
+  <defs>
+    <linearGradient id="anim-meadow-dawng" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd9a0"/><stop offset=".6" stop-color="#ffb4a0"/><stop offset="1" stop-color="#c9e2ff"/>
+    </linearGradient>
+    <linearGradient id="anim-meadow-noong" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8ed0ff"/><stop offset="1" stop-color="#e8f6ff"/>
+    </linearGradient>
+    <linearGradient id="anim-meadow-duskg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a4a7a"/><stop offset=".6" stop-color="#e8946a"/><stop offset="1" stop-color="#ffd9a0"/>
+    </linearGradient>
+    <linearGradient id="anim-meadow-nightg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#23204d"/><stop offset="1" stop-color="#3d4a6b"/>
+    </linearGradient>
+  </defs>
+  <g class="anim-meadow-dawn"><rect width="412" height="160" fill="url(#anim-meadow-dawng)"/><circle cx="330" cy="64" r="20" fill="#ffe6b0" opacity=".95"/></g>
+  <g class="anim-meadow-noon"><rect width="412" height="160" fill="url(#anim-meadow-noong)"/><circle cx="300" cy="34" r="18" fill="#fff3c0" opacity=".95"/></g>
+  <g class="anim-meadow-dusk"><rect width="412" height="160" fill="url(#anim-meadow-duskg)"/><circle cx="120" cy="70" r="18" fill="#ffb080" opacity=".9"/></g>
+  <g class="anim-meadow-night"><rect width="412" height="160" fill="url(#anim-meadow-nightg)"/><circle cx="290" cy="40" r="14" fill="#f3f0ff"/><g fill="#fff" opacity=".9"><circle cx="60" cy="26" r="1.6"/><circle cx="120" cy="52" r="1.4"/><circle cx="180" cy="22" r="1.6"/><circle cx="240" cy="60" r="1.4"/><circle cx="352" cy="24" r="1.6"/><circle cx="388" cy="56" r="1.4"/></g></g>
+  <path d="M0 120 C70 104 150 132 220 120 C300 106 360 130 412 116 L412 160 L0 160Z" fill="#7fb069"/>
+  <path d="M0 134 C90 122 180 144 260 132 C330 122 380 142 412 134 L412 160 L0 160Z" fill="#5d8a4f"/>
+  <g class="anim-meadow-flowers" fill="#fff" stroke="#3b2a1a" stroke-width="1">
+    <circle cx="60" cy="118" r="5" fill="#f7c873"/><path d="M60 123 L60 134" stroke-width="2"/>
+    <circle cx="150" cy="112" r="5" fill="#f29db0"/><path d="M150 117 L150 128" stroke-width="2"/>
+    <circle cx="260" cy="120" r="5" fill="#f7c873"/><path d="M260 125 L260 136" stroke-width="2"/>
+    <circle cx="360" cy="114" r="5" fill="#f29db0"/><path d="M360 119 L360 130" stroke-width="2"/>
+  </g>
+  <g class="anim-meadow-flowers2" fill="#fff" stroke="#3b2a1a" stroke-width="1">
+    <circle cx="100" cy="126" r="4" fill="#f29db0"/><path d="M100 130 L100 140" stroke-width="2"/>
+    <circle cx="210" cy="124" r="4" fill="#fff"/><path d="M210 128 L210 138" stroke-width="2"/>
+    <circle cx="310" cy="126" r="4" fill="#f7c873"/><path d="M310 130 L310 140" stroke-width="2"/>
+  </g>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Spinning honey coin">
+  <style>
+    .anim-honey-coin-flip{transform-origin:24px 24px;animation:anim-honey-coin-spin .5s ease-in-out forwards}
+    .anim-honey-coin-shine{animation:anim-honey-coin-shine .5s ease-out .2s forwards;opacity:0}
+    @keyframes anim-honey-coin-spin{0%{transform:scaleX(1)}50%{transform:scaleX(.06) scaleY(1.06)}100%{transform:scaleX(1)}}
+    @keyframes anim-honey-coin-shine{0%{transform:translateX(-16px) rotate(20deg);opacity:0}30%{opacity:.9}100%{transform:translateX(16px) rotate(20deg);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.anim-honey-coin-flip,.anim-honey-coin-shine{animation:none;opacity:1}}
+  </style>
+  <defs>
+    <radialGradient id="anim-honey-coin-gold" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#ffe6a6"/><stop offset=".55" stop-color="#f6b23f"/><stop offset="1" stop-color="#c97a1c"/>
+    </radialGradient>
+    <clipPath id="anim-honey-coin-circle"><circle cx="24" cy="24" r="21"/></clipPath>
+  </defs>
+  <g class="anim-honey-coin-flip">
+    <circle cx="24" cy="24" r="21" fill="url(#anim-honey-coin-gold)" stroke="#c97a1c" stroke-width="1.5"/>
+    <circle cx="24" cy="24" r="17" fill="none" stroke="#b26b14" stroke-width="2"/>
+    <g clip-path="url(#anim-honey-coin-circle)">
+      <path d="M24 13 C28 13 30 17 30 21 C30 26 26 29 24 33 C22 29 18 26 18 21 C18 17 20 13 24 13Z" fill="#e8942a" stroke="#b26b14" stroke-width="1.5"/>
+      <ellipse cx="22.4" cy="19" rx="2.4" ry="1.6" fill="#ffe9b0" opacity=".9"/>
+    </g>
+    <g class="anim-honey-coin-shine">
+      <rect x="-4" y="-20" width="8" height="40" fill="#fff" opacity=".7"/>
+    </g>
+  </g>
+</svg>

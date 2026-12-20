@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <linearGradient id="hp-pot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFBF2"/><stop offset="0.5" stop-color="#F6E7C8"/><stop offset="1" stop-color="#E7CD9B"/>
+    </linearGradient>
+    <linearGradient id="hp-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E09A1A"/><stop offset="1" stop-color="#B97810"/>
+    </linearGradient>
+    <linearGradient id="hp-honey" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7B32B"/><stop offset="1" stop-color="#C98512"/>
+    </linearGradient>
+    <linearGradient id="hp-dipper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E8CFA0"/><stop offset="0.5" stop-color="#D9B87C"/><stop offset="1" stop-color="#B98F4E"/>
+    </linearGradient>
+    <radialGradient id="hp-shine" cx="0.35" cy="0.3" r="0.6">
+      <stop offset="0" stop-color="#FFF6E8" stop-opacity="0.9"/><stop offset="1" stop-color="#FFF6E8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="80" cy="142" rx="46" ry="8" fill="#E8D3A6" opacity="0.7"/>
+  <path d="M38 66 Q38 124 80 124 Q122 124 122 66 Z" fill="url(#hp-pot)" stroke="#D9B87C" stroke-width="2"/>
+  <ellipse cx="80" cy="66" rx="42" ry="12" fill="#FBF1DB" stroke="#D9B87C" stroke-width="2"/>
+  <ellipse cx="80" cy="64" rx="42" ry="12" fill="url(#hp-honey)"/>
+  <ellipse cx="70" cy="61" rx="14" ry="5" fill="url(#hp-shine)"/>
+  <ellipse cx="62" cy="122" rx="12" ry="5" fill="#E7CD9B"/><ellipse cx="98" cy="122" rx="12" ry="5" fill="#E7CD9B"/>
+  <path d="M40 96 Q80 108 120 96" fill="none" stroke="#E09A1A" stroke-width="4" opacity="0.75"/>
+  <line x1="112" y1="44" x2="46" y2="86" stroke="url(#hp-dipper)" stroke-width="7" stroke-linecap="round"/>
+  <ellipse cx="44" cy="88" rx="9" ry="12" fill="url(#hp-honey)"/>
+  <ellipse cx="42" cy="84" rx="3.4" ry="5" fill="url(#hp-shine)"/>
+  <path d="M46 100 C46 106 44 108 44 112 C44 116 46 118 46 122 C46 126 43 129 43 133 C43 138 46 140 46 142" fill="none" stroke="#E09A1A" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+  <path d="M50 72 Q56 70 60 74 Q52 76 48 78 Z" fill="#FFF6E8" opacity="0.7"/>
+</svg>

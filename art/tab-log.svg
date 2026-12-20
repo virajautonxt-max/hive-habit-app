@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <radialGradient id="tl-bee" cx="0.4" cy="0.35" r="0.9">
+      <stop offset="0" stop-color="#FFD978"/><stop offset="0.6" stop-color="#F5B731"/><stop offset="1" stop-color="#C77F10"/>
+    </radialGradient>
+  </defs>
+  <circle cx="24" cy="24" r="20" fill="#F5B731" opacity="0.35"/>
+  <circle cx="24" cy="24" r="20" fill="none" stroke="#5A3A1A" stroke-width="2.5"/>
+  <g transform="translate(24 24)">
+    <ellipse cx="0" cy="3" rx="6" ry="7.5" fill="#E9A419"/>
+    <path d="M-6 -0 Q0 -4 6 -0 L6 2 Q0 -2 -6 2 Z" fill="#5A3A1A" opacity="0.8"/>
+    <circle cx="0" cy="-6" r="4.6" fill="url(#tl-bee)"/>
+    <circle cx="-1.6" cy="-6.5" r="0.9" fill="#5A3A1A"/><circle cx="1.6" cy="-6.5" r="0.9" fill="#5A3A1A"/>
+    <path d="M-1.3 -3.8 Q0 -2.8 1.3 -3.8" fill="none" stroke="#5A3A1A" stroke-width="0.8" stroke-linecap="round"/>
+    <path d="M-2 -9 Q-3 -12 -5 -13 M2 -9 Q3 -12 5 -13" stroke="#5A3A1A" stroke-width="0.9" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

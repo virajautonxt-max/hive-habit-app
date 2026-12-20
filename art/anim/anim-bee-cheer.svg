@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Cheering bee hopping with sparkles">
+  <style>
+    .anim-bee-cheer-root{animation:anim-bee-cheer-hop 1.2s ease-in-out forwards}
+    .anim-bee-cheer-bob{animation:anim-bee-cheer-idle 2.4s ease-in-out 1.2s infinite}
+    .anim-bee-cheer-wings{transform-origin:100px 76px;animation:anim-bee-cheer-flap .5s ease-in-out infinite}
+    .anim-bee-cheer-s1,.anim-bee-cheer-s2,.anim-bee-cheer-s3,.anim-bee-cheer-s4{transform-box:fill-box;transform-origin:center;animation:anim-bee-cheer-pop 1.2s ease-out forwards}
+    .anim-bee-cheer-s2{animation-delay:.1s}.anim-bee-cheer-s3{animation-delay:.2s}.anim-bee-cheer-s4{animation-delay:.3s}
+    @keyframes anim-bee-cheer-hop{0%{transform:translateY(0)}18%{transform:translateY(-20px) rotate(-3deg)}36%{transform:translateY(0)}52%{transform:translateY(-9px)}68%{transform:translateY(0)}100%{transform:translateY(0)}}
+    @keyframes anim-bee-cheer-idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+    @keyframes anim-bee-cheer-flap{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.2)}}
+    @keyframes anim-bee-cheer-pop{0%{transform:scale(0);opacity:0}30%{transform:scale(1.25);opacity:1}55%{transform:scale(.9);opacity:1}100%{transform:scale(1.1);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.anim-bee-cheer-root,.anim-bee-cheer-bob,.anim-bee-cheer-wings,.anim-bee-cheer-s1,.anim-bee-cheer-s2,.anim-bee-cheer-s3,.anim-bee-cheer-s4{animation:none}}
+  </style>
+  <defs>
+    <radialGradient id="anim-bee-cheer-fuzz" cx="38%" cy="34%" r="75%">
+      <stop offset="0" stop-color="#ffe0a1"/><stop offset=".55" stop-color="#f6b23f"/><stop offset="1" stop-color="#e8942a"/>
+    </radialGradient>
+    <linearGradient id="anim-bee-cheer-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbc967"/><stop offset="1" stop-color="#e8942a"/>
+    </linearGradient>
+    <linearGradient id="anim-bee-cheer-wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2f9ff" stop-opacity=".95"/><stop offset="1" stop-color="#c6e2ff" stop-opacity=".35"/>
+    </linearGradient>
+    <clipPath id="anim-bee-cheer-abclip"><ellipse cx="100" cy="126" rx="32" ry="38"/></clipPath>
+  </defs>
+  <g class="anim-bee-cheer-root">
+    <g class="anim-bee-cheer-bob">
+      <g class="anim-bee-cheer-wings">
+        <ellipse cx="68" cy="74" rx="13" ry="30" transform="rotate(-28 68 74)" fill="url(#anim-bee-cheer-wing)" stroke="#3b2a1a" stroke-width="2"/>
+        <path d="M60 60 Q68 72 60 88M70 56 Q74 72 70 90" fill="none" stroke="#8fb8d8" stroke-width="1.2" opacity=".8"/>
+        <ellipse cx="132" cy="74" rx="13" ry="30" transform="rotate(28 132 74)" fill="url(#anim-bee-cheer-wing)" stroke="#3b2a1a" stroke-width="2"/>
+        <path d="M140 60 Q132 72 140 88M130 56 Q126 72 130 90" fill="none" stroke="#8fb8d8" stroke-width="1.2" opacity=".8"/>
+      </g>
+      <ellipse cx="100" cy="126" rx="32" ry="38" fill="url(#anim-bee-cheer-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+      <g clip-path="url(#anim-bee-cheer-abclip)" fill="none" stroke="#3b2a1a" stroke-width="7">
+        <path d="M64 116 Q100 122 136 116"/><path d="M62 128 Q100 134 138 128"/><path d="M66 142 Q100 148 134 142"/>
+      </g>
+      <circle cx="100" cy="82" r="33" fill="url(#anim-bee-cheer-fuzz)" stroke="#3b2a1a" stroke-width="2.5"/>
+      <ellipse cx="86" cy="74" rx="9" ry="6" fill="#fff" opacity=".45" transform="rotate(-18 86 74)"/>
+      <circle cx="100" cy="44" r="25" fill="url(#anim-bee-cheer-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+      <path d="M90 24 C84 14 78 10 73 7" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="73" cy="7" r="4.5" fill="#3b2a1a"/>
+      <path d="M110 24 C116 14 122 10 127 7" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="127" cy="7" r="4.5" fill="#3b2a1a"/>
+      <ellipse cx="88" cy="43" rx="7" ry="9.5" fill="#3b2a1a"/><circle cx="86.2" cy="39.5" r="2.2" fill="#fff"/>
+      <ellipse cx="112" cy="43" rx="7" ry="9.5" fill="#3b2a1a"/><circle cx="110.2" cy="39.5" r="2.2" fill="#fff"/>
+      <path d="M90 55 Q100 63 110 55" fill="none" stroke="#3b2a1a" stroke-width="2.5" stroke-linecap="round"/>
+      <g fill="none" stroke="#3b2a1a" stroke-width="3.5" stroke-linecap="round">
+        <path d="M76 100 C66 104 62 112 62 121"/><path d="M71 110 C61 116 59 126 61 133"/><path d="M80 120 C72 124 70 128 74 132"/>
+        <path d="M124 100 C134 104 138 112 138 121"/><path d="M129 110 C139 116 141 126 139 133"/><path d="M118 120 C126 128 126 136 122 143"/>
+      </g>
+    </g>
+    <g fill="#f6b23f" stroke="#c77f18" stroke-width="1">
+      <path class="anim-bee-cheer-s1" d="M150 40 l4 8 8 4 -8 4 -4 8 -4 -8 -8 -4 8 -4z"/>
+      <path class="anim-bee-cheer-s2" d="M42 34 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3z"/>
+      <path class="anim-bee-cheer-s3" d="M158 96 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3z"/>
+      <path class="anim-bee-cheer-s4" d="M46 92 l4 7 7 4 -7 4 -4 7 -4 -7 -7 -4 7 -4z"/>
+    </g>
+  </g>
+</svg>

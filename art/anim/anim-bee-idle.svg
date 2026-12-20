@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Idle bee fluttering its wings">
+  <style>
+    .anim-bee-idle-root{animation:anim-bee-idle-bob 2.4s ease-in-out infinite}
+    .anim-bee-idle-wings{transform-origin:100px 76px;animation:anim-bee-idle-flap .5s ease-in-out infinite}
+    .anim-bee-idle-eyes{transform-origin:100px 43px;animation:anim-bee-idle-blink 5s infinite}
+    @keyframes anim-bee-idle-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+    @keyframes anim-bee-idle-flap{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.18)}}
+    @keyframes anim-bee-idle-blink{0%,91%,96%,100%{transform:scaleY(1)}93%{transform:scaleY(.1)}}
+    @media (prefers-reduced-motion:reduce){.anim-bee-idle-root,.anim-bee-idle-wings,.anim-bee-idle-eyes{animation:none}}
+  </style>
+  <defs>
+    <radialGradient id="anim-bee-idle-fuzz" cx="38%" cy="34%" r="75%">
+      <stop offset="0" stop-color="#ffe0a1"/><stop offset=".55" stop-color="#f6b23f"/><stop offset="1" stop-color="#e8942a"/>
+    </radialGradient>
+    <linearGradient id="anim-bee-idle-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbc967"/><stop offset="1" stop-color="#e8942a"/>
+    </linearGradient>
+    <linearGradient id="anim-bee-idle-wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2f9ff" stop-opacity=".95"/><stop offset="1" stop-color="#c6e2ff" stop-opacity=".35"/>
+    </linearGradient>
+    <clipPath id="anim-bee-idle-abclip"><ellipse cx="100" cy="126" rx="32" ry="38"/></clipPath>
+  </defs>
+  <g class="anim-bee-idle-root">
+    <g class="anim-bee-idle-wings">
+      <g>
+        <ellipse cx="68" cy="74" rx="13" ry="30" transform="rotate(-28 68 74)" fill="url(#anim-bee-idle-wing)" stroke="#3b2a1a" stroke-width="2"/>
+        <path d="M60 60 Q68 72 60 88M70 56 Q74 72 70 90" fill="none" stroke="#8fb8d8" stroke-width="1.2" opacity=".8"/>
+      </g>
+      <g>
+        <ellipse cx="132" cy="74" rx="13" ry="30" transform="rotate(28 132 74)" fill="url(#anim-bee-idle-wing)" stroke="#3b2a1a" stroke-width="2"/>
+        <path d="M140 60 Q132 72 140 88M130 56 Q126 72 130 90" fill="none" stroke="#8fb8d8" stroke-width="1.2" opacity=".8"/>
+      </g>
+    </g>
+    <ellipse cx="100" cy="126" rx="32" ry="38" fill="url(#anim-bee-idle-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <g clip-path="url(#anim-bee-idle-abclip)" fill="none" stroke="#3b2a1a" stroke-width="7">
+      <path d="M64 116 Q100 122 136 116"/><path d="M62 128 Q100 134 138 128"/><path d="M66 142 Q100 148 134 142"/>
+    </g>
+    <circle cx="100" cy="82" r="33" fill="url(#anim-bee-idle-fuzz)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <g stroke="#c98a2c" stroke-width="2" fill="none" opacity=".7">
+      <path d="M74 68q-3 -6 -6 -9M84 60q-4 -5 -7 -8M94 55q-3 -3 -5 -5M106 55q3 -3 5 -5M116 60q4 -5 7 -8M126 68q3 -6 6 -9"/>
+    </g>
+    <ellipse cx="86" cy="74" rx="9" ry="6" fill="#fff" opacity=".45" transform="rotate(-18 86 74)"/>
+    <circle cx="100" cy="44" r="25" fill="url(#anim-bee-idle-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <path d="M90 24 C84 14 78 10 73 7" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="73" cy="7" r="4.5" fill="#3b2a1a"/>
+    <path d="M110 24 C116 14 122 10 127 7" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="127" cy="7" r="4.5" fill="#3b2a1a"/>
+    <g class="anim-bee-idle-eyes">
+      <ellipse cx="88" cy="43" rx="7" ry="9.5" fill="#3b2a1a"/>
+      <circle cx="86.2" cy="39.5" r="2.2" fill="#fff"/>
+      <ellipse cx="112" cy="43" rx="7" ry="9.5" fill="#3b2a1a"/>
+      <circle cx="110.2" cy="39.5" r="2.2" fill="#fff"/>
+    </g>
+    <path d="M92 56 Q100 62 108 56" fill="none" stroke="#3b2a1a" stroke-width="2.5" stroke-linecap="round"/>
+    <g fill="none" stroke="#3b2a1a" stroke-width="3.5" stroke-linecap="round">
+      <path d="M76 100 C66 104 62 112 62 121"/><path d="M71 110 C61 116 59 126 61 133"/><path d="M82 120 C74 128 74 136 78 143"/>
+      <path d="M124 100 C134 104 138 112 138 121"/><path d="M129 110 C139 116 141 126 139 133"/><path d="M118 120 C126 128 126 136 122 143"/>
+    </g>
+  </g>
+</svg>

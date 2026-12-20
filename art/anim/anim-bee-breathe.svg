@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Bee and ring growing and shrinking as a breathing guide">
+  <style>
+    .anim-bee-breathe-group{transform-origin:100px 116px;animation:anim-bee-breathe-ring 10s ease-in-out infinite}
+    @keyframes anim-bee-breathe-ring{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+    @media (prefers-reduced-motion:reduce){.anim-bee-breathe-group{animation:none}}
+  </style>
+  <defs>
+    <radialGradient id="anim-bee-breathe-fuzz" cx="38%" cy="34%" r="75%">
+      <stop offset="0" stop-color="#ffe0a1"/><stop offset=".55" stop-color="#f6b23f"/><stop offset="1" stop-color="#e8942a"/>
+    </radialGradient>
+    <linearGradient id="anim-bee-breathe-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbc967"/><stop offset="1" stop-color="#e8942a"/>
+    </linearGradient>
+    <linearGradient id="anim-bee-breathe-wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2f9ff" stop-opacity=".9"/><stop offset="1" stop-color="#c6e2ff" stop-opacity=".4"/>
+    </linearGradient>
+    <clipPath id="anim-bee-breathe-abclip"><ellipse cx="100" cy="130" rx="30" ry="34"/></clipPath>
+  </defs>
+  <g class="anim-bee-breathe-group">
+    <circle cx="100" cy="116" r="80" fill="none" stroke="#f0a93b" stroke-opacity=".35" stroke-width="3"/>
+    <circle cx="100" cy="116" r="66" fill="none" stroke="#f0a93b" stroke-opacity=".25" stroke-width="2"/>
+    <ellipse cx="100" cy="130" rx="30" ry="34" fill="url(#anim-bee-breathe-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <g clip-path="url(#anim-bee-breathe-abclip)" fill="none" stroke="#3b2a1a" stroke-width="6.5">
+      <path d="M68 120 Q100 126 132 120"/><path d="M66 132 Q100 138 134 132"/><path d="M70 146 Q100 152 130 146"/>
+    </g>
+    <circle cx="100" cy="88" r="31" fill="url(#anim-bee-breathe-fuzz)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <ellipse cx="87" cy="80" rx="9" ry="6" fill="#fff" opacity=".45" transform="rotate(-18 87 80)"/>
+    <ellipse cx="66" cy="84" rx="12" ry="26" transform="rotate(-30 66 84)" fill="url(#anim-bee-breathe-wing)" stroke="#3b2a1a" stroke-width="2"/>
+    <ellipse cx="134" cy="84" rx="12" ry="26" transform="rotate(30 134 84)" fill="url(#anim-bee-breathe-wing)" stroke="#3b2a1a" stroke-width="2"/>
+    <circle cx="100" cy="50" r="24" fill="url(#anim-bee-breathe-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <path d="M90 30 C84 20 78 16 73 13" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="73" cy="13" r="4.5" fill="#3b2a1a"/>
+    <path d="M110 30 C116 20 122 16 127 13" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="127" cy="13" r="4.5" fill="#3b2a1a"/>
+    <ellipse cx="89" cy="49" rx="6.5" ry="9" fill="#3b2a1a"/><circle cx="87.4" cy="46" r="2" fill="#fff"/>
+    <ellipse cx="111" cy="49" rx="6.5" ry="9" fill="#3b2a1a"/><circle cx="109.4" cy="46" r="2" fill="#fff"/>
+    <path d="M92 62 Q100 67 108 62" fill="none" stroke="#3b2a1a" stroke-width="2.5" stroke-linecap="round"/>
+    <g fill="none" stroke="#3b2a1a" stroke-width="3.5" stroke-linecap="round">
+      <path d="M77 106 C68 110 64 118 64 126"/><path d="M72 116 C63 121 61 130 63 136"/><path d="M83 126 C76 133 76 140 79 146"/>
+      <path d="M123 106 C132 110 136 118 136 126"/><path d="M128 116 C137 121 139 130 137 136"/><path d="M117 126 C124 133 124 140 121 146"/>
+    </g>
+  </g>
+</svg>

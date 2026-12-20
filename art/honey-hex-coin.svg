@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="hhc-coin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7B32B"/><stop offset="0.55" stop-color="#E09A1A"/><stop offset="1" stop-color="#C07F12"/>
+    </linearGradient>
+    <linearGradient id="hhc-edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C98512"/><stop offset="1" stop-color="#8F5E0C"/>
+    </linearGradient>
+    <radialGradient id="hhc-shine" cx="0.35" cy="0.3" r="0.6">
+      <stop offset="0" stop-color="#FFF6E8" stop-opacity="0.9"/><stop offset="1" stop-color="#FFF6E8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M24 3 L42 13 L42 35 L24 45 L6 35 L6 13 Z" fill="url(#hhc-edge)"/>
+  <path d="M24 6.5 L39 14.5 L39 33.5 L24 41.5 L9 33.5 L9 14.5 Z" fill="url(#hhc-coin)"/>
+  <g transform="translate(24 24)">
+    <ellipse cx="0" cy="1" rx="6.5" ry="8" fill="#E9A419"/>
+    <path d="M-6.5 -2 Q0 -6 6.5 -2 L6.5 1 Q0 -3 -6.5 1 Z" fill="#5A3A1A" opacity="0.8"/>
+    <path d="M-6.2 4 Q0 1 6.2 4 L6.2 6 Q0 3 -6.2 6 Z" fill="#5A3A1A" opacity="0.7"/>
+    <circle cx="0" cy="-6.5" r="4.5" fill="#E9A419"/>
+    <circle cx="-1.6" cy="-6.8" r="0.9" fill="#5A3A1A"/><circle cx="1.6" cy="-6.8" r="0.9" fill="#5A3A1A"/>
+    <path d="M-1.4 -4.4 Q0 -3.4 1.4 -4.4" fill="none" stroke="#5A3A1A" stroke-width="0.7" stroke-linecap="round"/>
+    <path d="M-2.2 -10 Q-4 -14 -6 -15" fill="none" stroke="#5A3A1A" stroke-width="0.8" stroke-linecap="round"/>
+    <path d="M2.2 -10 Q4 -14 6 -15" fill="none" stroke="#5A3A1A" stroke-width="0.8" stroke-linecap="round"/>
+  </g>
+  <ellipse cx="15" cy="15" rx="6" ry="3.4" fill="url(#hhc-shine)" transform="rotate(-20 15 15)"/>
+</svg>

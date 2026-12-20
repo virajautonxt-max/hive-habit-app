@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 100">
+  <!-- Flat honey-wave comb base. Cell centres match the CSS overlay
+       positions (29/50/71% x, 20/35/50/65/80% y) so filled cells sit
+       exactly on top of the empty cells. -->
+  <g fill="#FBF1DB" stroke="#EAD9B0" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M37.5 8.75 L50.5 8.75 L57 20 L50.5 31.25 L37.5 31.25 L31 20 Z"/>
+    <path d="M19.02 23.75 L32.02 23.75 L38.52 35 L32.02 46.25 L19.02 46.25 L12.52 35 Z"/>
+    <path d="M55.98 23.75 L68.98 23.75 L75.48 35 L68.98 46.25 L55.98 46.25 L49.48 35 Z"/>
+    <path d="M37.5 38.75 L50.5 38.75 L57 50 L50.5 61.25 L37.5 61.25 L31 50 Z"/>
+    <path d="M19.02 53.75 L32.02 53.75 L38.52 65 L32.02 76.25 L19.02 76.25 L12.52 65 Z"/>
+    <path d="M55.98 53.75 L68.98 53.75 L75.48 65 L68.98 76.25 L55.98 76.25 L49.48 65 Z"/>
+    <path d="M37.5 68.75 L50.5 68.75 L57 80 L50.5 91.25 L37.5 91.25 L31 80 Z"/>
+  </g>
+</svg>

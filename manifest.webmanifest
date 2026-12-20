@@ -1,0 +1,19 @@
+{
+  "name": "Hive",
+  "short_name": "Hive",
+  "description": "A local-first habit companion. One hive, six times of day.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF7EC",
+  "theme_color": "#F5B73F",
+  "icons": [
+    {
+      "src": "art/honey-hex-coin.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

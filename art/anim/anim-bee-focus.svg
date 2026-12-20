@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Focused bee breathing slowly">
+  <style>
+    .anim-bee-focus-bee{transform-origin:100px 118px;animation:anim-bee-focus-breathe 4s ease-in-out infinite}
+    .anim-bee-focus-wings{transform-origin:100px 82px;animation:anim-bee-focus-flick 6s ease-in-out infinite}
+    @keyframes anim-bee-focus-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
+    @keyframes anim-bee-focus-flick{0%,58%{transform:scaleY(1)}62%{transform:scaleY(.78)}66%,100%{transform:scaleY(1)}}
+    @media (prefers-reduced-motion:reduce){.anim-bee-focus-bee,.anim-bee-focus-wings{animation:none}}
+  </style>
+  <defs>
+    <radialGradient id="anim-bee-focus-fuzz" cx="38%" cy="34%" r="75%">
+      <stop offset="0" stop-color="#ffe0a1"/><stop offset=".55" stop-color="#f6b23f"/><stop offset="1" stop-color="#e8942a"/>
+    </radialGradient>
+    <linearGradient id="anim-bee-focus-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbc967"/><stop offset="1" stop-color="#e8942a"/>
+    </linearGradient>
+    <linearGradient id="anim-bee-focus-wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2f9ff" stop-opacity=".9"/><stop offset="1" stop-color="#c6e2ff" stop-opacity=".4"/>
+    </linearGradient>
+    <clipPath id="anim-bee-focus-abclip"><ellipse cx="100" cy="126" rx="32" ry="38"/></clipPath>
+  </defs>
+  <g class="anim-bee-focus-bee">
+    <ellipse cx="100" cy="126" rx="32" ry="38" fill="url(#anim-bee-focus-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <g clip-path="url(#anim-bee-focus-abclip)" fill="none" stroke="#3b2a1a" stroke-width="7">
+      <path d="M64 116 Q100 122 136 116"/><path d="M62 128 Q100 134 138 128"/><path d="M66 142 Q100 148 134 142"/>
+    </g>
+    <circle cx="100" cy="82" r="33" fill="url(#anim-bee-focus-fuzz)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <g stroke="#c98a2c" stroke-width="2" fill="none" opacity=".7">
+      <path d="M74 68q-3 -6 -6 -9M84 60q-4 -5 -7 -8M94 55q-3 -3 -5 -5M106 55q3 -3 5 -5M116 60q4 -5 7 -8M126 68q3 -6 6 -9"/>
+    </g>
+    <ellipse cx="86" cy="74" rx="9" ry="6" fill="#fff" opacity=".45" transform="rotate(-18 86 74)"/>
+    <g class="anim-bee-focus-wings">
+      <ellipse cx="66" cy="88" rx="12" ry="24" transform="rotate(-34 66 88)" fill="url(#anim-bee-focus-wing)" stroke="#3b2a1a" stroke-width="2"/>
+      <path d="M58 78 Q64 88 58 98" fill="none" stroke="#8fb8d8" stroke-width="1.2" opacity=".8"/>
+      <ellipse cx="134" cy="88" rx="12" ry="24" transform="rotate(34 134 88)" fill="url(#anim-bee-focus-wing)" stroke="#3b2a1a" stroke-width="2"/>
+      <path d="M142 78 Q136 88 142 98" fill="none" stroke="#8fb8d8" stroke-width="1.2" opacity=".8"/>
+    </g>
+    <circle cx="100" cy="44" r="25" fill="url(#anim-bee-focus-body)" stroke="#3b2a1a" stroke-width="2.5"/>
+    <path d="M90 24 C84 14 78 10 73 7" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="73" cy="7" r="4.5" fill="#3b2a1a"/>
+    <path d="M110 24 C116 14 122 10 127 7" fill="none" stroke="#3b2a1a" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="127" cy="7" r="4.5" fill="#3b2a1a"/>
+    <g>
+      <ellipse cx="88" cy="43" rx="7" ry="9.5" fill="#3b2a1a"/>
+      <circle cx="86.2" cy="39.5" r="2.2" fill="#fff"/>
+      <ellipse cx="112" cy="43" rx="7" ry="9.5" fill="#3b2a1a"/>
+      <circle cx="110.2" cy="39.5" r="2.2" fill="#fff"/>
+      <path d="M81 47 h14M105 47 h14" stroke="#f6b23f" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+    <path d="M95 56 Q100 59 105 56" fill="none" stroke="#3b2a1a" stroke-width="2.5" stroke-linecap="round"/>
+    <g fill="none" stroke="#3b2a1a" stroke-width="3.5" stroke-linecap="round">
+      <path d="M76 100 C66 104 62 112 62 121"/><path d="M71 110 C61 116 59 126 61 133"/><path d="M82 120 C74 128 74 136 78 143"/>
+      <path d="M124 100 C134 104 138 112 138 121"/><path d="M129 110 C139 116 141 126 139 133"/><path d="M118 120 C126 128 126 136 122 143"/>
+    </g>
+  </g>
+</svg>

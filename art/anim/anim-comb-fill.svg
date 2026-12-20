@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 52" width="60" height="52" role="img" aria-label="Comb cell filling with honey">
+  <style>
+    .anim-comb-fill-honey{transform-origin:30px 50px;animation:anim-comb-fill-rise .6s cubic-bezier(.3,.7,.3,1) forwards}
+    .anim-comb-fill-sweep{animation:anim-comb-fill-sweep .6s ease-out .55s forwards;opacity:0}
+    @keyframes anim-comb-fill-rise{0%{transform:scaleY(0)}100%{transform:scaleY(1)}}
+    @keyframes anim-comb-fill-sweep{0%{transform:translateX(-26px);opacity:0}20%{opacity:.85}100%{transform:translateX(30px);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.anim-comb-fill-honey,.anim-comb-fill-sweep{animation:none;opacity:1}}
+  </style>
+  <defs>
+    <linearGradient id="anim-comb-fill-honeyg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbd377"/><stop offset="1" stop-color="#d98a1f"/>
+    </linearGradient>
+    <clipPath id="anim-comb-fill-cell"><polygon points="12,2 48,2 60,26 48,50 12,50 0,26"/></clipPath>
+  </defs>
+  <polygon points="12,2 48,2 60,26 48,50 12,50 0,26" fill="#f3c96b" stroke="#3b2a1a" stroke-width="2"/>
+  <g clip-path="url(#anim-comb-fill-cell)">
+    <g class="anim-comb-fill-honey">
+      <rect x="0" y="2" width="60" height="48" fill="url(#anim-comb-fill-honeyg)"/>
+      <path d="M2 18 Q30 12 58 18" fill="none" stroke="#ffe9b0" stroke-width="3" opacity=".85"/>
+      <path d="M4 34 Q30 29 56 34" fill="none" stroke="#ffe9b0" stroke-width="2" opacity=".5"/>
+    </g>
+  </g>
+  <g class="anim-comb-fill-sweep">
+    <polygon points="-6,52 -14,52 -26,0 -18,0" fill="#fff8e0" opacity=".8"/>
+  </g>
+  <polygon points="12,2 48,2 60,26 48,50 12,50 0,26" fill="none" stroke="#3b2a1a" stroke-width="2"/>
+</svg>
