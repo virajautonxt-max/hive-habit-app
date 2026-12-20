@@ -288,5 +288,5 @@ function blockSheet(ctx, root, date) {
       ctx.save();
     }
     blockSheet(ctx, root, date);
-  });
+  }));
 }
